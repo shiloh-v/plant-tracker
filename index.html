@@ -3329,6 +3329,7 @@ function renderCheckin() {
     if (det) det.addEventListener('toggle', () => { s.sureOpen = det.open; });
     body.querySelectorAll('.ci-target').forEach(sel => sel.onchange = () => ciRetarget(sel.dataset.key, sel.value));
     body.querySelectorAll('.ci-split').forEach(b => b.onclick = () => {
+      ciFlushInputs();
       const it = s.items.find(x => x.uid === +b.dataset.uid);
       const g = s.groups[it.target.slice(4)];
       it.target = 'new:' + ciNewGroup(it.result?.species_guess || g?.name || '', g?.loc);
@@ -3377,22 +3378,50 @@ function renderCheckin() {
   }
 }
 
-// Point every photo in a unit somewhere else.
+// Point every photo in a unit somewhere else. Whatever was typed — the
+// note, and a new plant's name/location — moves with the photos.
+// Copy whatever is in the review's text boxes into state. Called before
+// any re-render so nothing typed (even mid-autocorrect) is lost.
+function ciFlushInputs() {
+  const body = document.getElementById('checkin-body');
+  if (!CI || CI.phase !== 'review' || !body) return;
+  body.querySelectorAll('.ci-new-name').forEach(inp => { if (CI.groups[inp.dataset.gid]) CI.groups[inp.dataset.gid].name = inp.value; });
+  body.querySelectorAll('.ci-new-loc').forEach(sel => { if (CI.groups[sel.dataset.gid]) CI.groups[sel.dataset.gid].loc = sel.value; });
+  body.querySelectorAll('.ci-note').forEach(inp => {
+    const k = inp.dataset.key;
+    if (k.startsWith('g:')) { if (CI.groups[k.slice(2)]) CI.groups[k.slice(2)].note = inp.value; }
+    else { const it = CI.items.find(x => x.uid === +k.slice(2)); if (it) it.note = inp.value; }
+  });
+}
+
 function ciRetarget(key, value) {
+  ciFlushInputs();
   const s = CI;
-  const items = key.startsWith('g:')
-    ? s.items.filter(it => it.target === 'new:' + key.slice(2))
+  const fromGid = key.startsWith('g:') ? key.slice(2) : null;
+  const items = fromGid
+    ? s.items.filter(it => it.target === 'new:' + fromGid)
     : [s.items.find(it => it.uid === +key.slice(2))];
-  if (value === '__new') {
-    const r = items[0].result || {};
-    value = 'new:' + ciNewGroup(r.species_guess || '');
+  const note = (fromGid ? s.groups[fromGid].note : items[0].note || '').trim();
+  if (fromGid) {
+    s.groups[fromGid].note = '';
+    // Remember the name/location so switching back to "New plant" restores them
+    items.forEach(it => { it.lastNewName = s.groups[fromGid].name; it.lastNewLoc = s.groups[fromGid].loc; });
+  } else {
+    items[0].note = '';
   }
-  // A unit's note follows it to an existing new plant
-  const oldGid = key.startsWith('g:') ? key.slice(2) : null;
-  if (oldGid && value.startsWith('new:') && s.groups[oldGid]?.note && !s.groups[value.slice(4)].note) {
-    s.groups[value.slice(4)].note = s.groups[oldGid].note;
+  if (value === '__new') {
+    const it = items[0];
+    value = 'new:' + ciNewGroup(it.lastNewName || it.result?.species_guess || '', it.lastNewLoc);
   }
   items.forEach(it => { it.target = value; });
+  if (note) {
+    if (value.startsWith('new:')) {
+      const g = s.groups[value.slice(4)];
+      g.note = g.note && !g.note.includes(note) ? g.note + ' / ' + note : (g.note || note);
+    } else {
+      items[0].note = note;
+    }
+  }
   renderCheckin();
 }
 
@@ -3536,6 +3565,7 @@ async function ciStart(files) {
 }
 
 async function ciSave() {
+  ciFlushInputs();
   const s = CI;
   const todo = s.items.filter(it => it.target !== '__skip');
   const gids = [...new Set(todo.filter(it => it.target.startsWith('new:')).map(it => it.target.slice(4)))];
