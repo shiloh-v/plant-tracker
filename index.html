@@ -58,12 +58,17 @@
   /* ── Header ── */
   #header { background: var(--green); color: white; padding: 16px 14px 12px; position: sticky; top: 0; z-index: 30; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
   .header-inner { max-width: 1400px; margin: 0 auto; }
-  .header-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
-  .header-top h1 { font-family: 'Fraunces', serif; font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+  .header-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .header-top h1 { font-family: 'Fraunces', serif; font-size: 20px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
+  #more-menu { position: absolute; right: 0; top: calc(100% + 6px); background: var(--cream); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.22); padding: 6px; min-width: 180px; z-index: 60; }
+  #more-menu.hidden { display: none; }
+  #more-menu button { display: block; width: 100%; text-align: left; padding: 10px 12px; background: none; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; font-family: inherit; }
+  #more-menu button:hover { background: var(--soft); }
   #search { width: 100%; padding: 8px 14px; border-radius: 20px; border: none; background: rgba(255,255,255,.18); color: white; font-size: 14px; font-family: inherit; outline: none; margin-bottom: 10px; }
   #search::placeholder { color: rgba(255,255,255,.55); }
-  #tabs { display: flex; gap: 6px; }
-  .tab { padding: 4px 14px; border-radius: 20px; border: none; cursor: pointer; font-size: 12px; font-weight: 700; font-family: inherit; background: transparent; color: rgba(255,255,255,.8); transition: all .12s; }
+  #tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 0 14px; }
+  #tabs::-webkit-scrollbar { display: none; }
+  .tab { flex-shrink: 0; white-space: nowrap; padding: 5px 12px; border-radius: 20px; border: none; cursor: pointer; font-size: 12px; font-weight: 700; font-family: inherit; background: transparent; color: rgba(255,255,255,.8); transition: all .12s; }
   .tab.active { background: var(--cream); color: var(--green); }
 
   /* ── Loc pills ── */
@@ -195,10 +200,10 @@
   .today-header { margin-bottom: 18px; }
   .today-h1 { font-family: 'Fraunces', serif; font-size: 26px; font-weight: 700; line-height: 1.1; color: var(--text); }
   .today-date { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .today-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
-  .today-tile { background: var(--cream); border: 1px solid var(--border); border-radius: 14px; padding: 14px 12px; display: flex; align-items: center; gap: 12px; }
-  .today-tile-num { font-family: 'Fraunces', serif; font-size: 28px; font-weight: 700; line-height: 1; min-width: 36px; text-align: center; }
-  .today-tile-lbl { font-size: 12px; font-weight: 600; line-height: 1.25; color: var(--text); }
+  .today-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 20px; }
+  .today-tile { background: var(--cream); border: 1px solid var(--border); border-radius: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+  .today-tile-num { font-family: 'Fraunces', serif; font-size: 24px; font-weight: 700; line-height: 1; }
+  .today-tile-lbl { font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--text); }
   .today-tile-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .today-tile.zero { opacity: .5; }
   .today-tile.water .today-tile-num { color: #1e6fd9; }
@@ -271,10 +276,15 @@
       <div style="display:flex;align-items:center;gap:8px">
         <button id="add-plant-btn" title="Add a new plant" style="background:var(--cream);color:var(--green);border:none;border-radius:16px;font-size:13px;font-weight:700;padding:4px 11px;cursor:pointer;font-family:inherit;white-space:nowrap">+ Add</button>
         <button id="checkin-btn" title="Photo check-in" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📸</button>
-        <button id="places-btn" title="Manage locations" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📍</button>
-        <button id="stats-btn" title="Garden stats" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📊</button>
-        <button id="theme-btn" title="Toggle dark mode" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">🌙</button>
-        <button id="export-btn" style="background:rgba(255,255,255,.2);border:none;border-radius:16px;color:white;font-size:11px;font-weight:700;padding:4px 10px;cursor:pointer;font-family:inherit;white-space:nowrap">⬇ Export</button>
+        <div id="more-wrap" style="position:relative">
+          <button id="more-btn" title="More" aria-haspopup="true" aria-expanded="false" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:16px;font-weight:700;color:white;cursor:pointer;font-family:inherit;line-height:1;padding:0">⋯</button>
+          <div id="more-menu" class="hidden" role="menu">
+            <button id="places-btn" role="menuitem">📍 Locations</button>
+            <button id="stats-btn" role="menuitem">📊 Garden stats</button>
+            <button id="theme-btn" role="menuitem">🌙 Dark mode</button>
+            <button id="export-btn" role="menuitem">⬇ Export</button>
+          </div>
+        </div>
       </div>
     </div>
     <input type="search" id="search" placeholder="Search by name, genus, or area…" autocomplete="off">
@@ -1562,10 +1572,14 @@ function renderGrid() {
     if (analyzeBtn) analyzeBtn.style.display = 'none';
     const logAllBtn = document.getElementById('log-all-overdue-btn');
     if (logAllBtn) logAllBtn.style.display = 'none';
+    document.getElementById('select-btn').style.display = 'none';
+    document.getElementById('sort-select').style.display = 'none';
     renderToday();
     return;
   }
 
+  document.getElementById('select-btn').style.display = '';
+  document.getElementById('sort-select').style.display = '';
   const plants = getFilteredPlants();
   const containers = getFilteredContainers();
   renderLogAllOverdueBtn(plants);
@@ -3012,6 +3026,21 @@ document.getElementById('export-btn').addEventListener('click', e => {
     document.addEventListener('click', off);
   }, 0);
 });
+
+// ⋯ menu: Locations, Stats, Dark mode, Export
+(() => {
+  const btn = document.getElementById('more-btn'), menu = document.getElementById('more-menu');
+  const close = () => { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = menu.classList.toggle('hidden') === false;
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  // Items close the menu (Export keeps its own CSV/JSON popover)
+  ['places-btn', 'stats-btn', 'theme-btn'].forEach(id => document.getElementById(id).addEventListener('click', close));
+  document.addEventListener('click', e => { if (!menu.contains(e.target) && e.target !== btn) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
 
 // ── 📸 Photo check-in ───────────────────────────────────────────────────────
 // Pick a batch of photos → Claude matches each to a plant and notes how it
@@ -4550,7 +4579,7 @@ document.getElementById('sort-select').addEventListener('change', e => {
 // Theme toggle (dark mode persists in localStorage)
 function applyTheme(t) {
   document.documentElement.classList.toggle('dark', t === 'dark');
-  document.getElementById('theme-btn').textContent = t === 'dark' ? '☀️' : '🌙';
+  document.getElementById('theme-btn').textContent = t === 'dark' ? '☀️ Light mode' : '🌙 Dark mode';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', t === 'dark' ? '#1a1612' : '#2d5a27');
 }
