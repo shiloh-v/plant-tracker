@@ -26,6 +26,7 @@ Apply each in order via Supabase SQL Editor:
 7. [migrations/007_pots.sql](migrations/007_pots.sql) — pots inventory table with acquired_at + retired_at (auto-backfills from existing plant.pot strings)
 8. [migrations/008_pot_photos.sql](migrations/008_pot_photos.sql) — photo_ts column on pots so each pot can have one photo (stored at `plant-photos/pots/<id>.jpg`)
 9. [migrations/009_containers.sql](migrations/009_containers.sql) — `containers` table for multi-plant homes (elevated planters, plant stands, garden beds). Adds `plants.container_id` + `care_events.container_id`. Auto-backfills Herb Planter, Strawberry Planter, and Family Room Plant Stand.
+10. [migrations/010_locations.sql](migrations/010_locations.sql) — `locations` table (managed list of places with site + indoor/outdoor) and `plants.category` ("Group" in the UI). Moves the old grouping strings (Veggies, Mints, …) into `category` and those plants into `Back Yard — Garden`.
 
 After 001, run [scripts/seed.html](scripts/seed.html) once to import the initial plants.
 

@@ -71,6 +71,20 @@
   #loc-bar:empty { padding: 0; }
   .loc-pill { padding: 4px 12px; border-radius: 16px; border: 1.5px solid var(--border); background: var(--cream); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; transition: all .12s; font-family: inherit; white-space: nowrap; }
   .loc-pill.active { background: var(--green); color: white; border-color: var(--green); }
+  .pill-sep { width: 100%; height: 0; }
+  .loc-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: white; border: 1.5px solid var(--border); border-radius: 12px; margin-bottom: 6px; }
+  .loc-row-name { font-weight: 700; font-size: 14px; }
+  .loc-row-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .loc-site { font-family: 'Fraunces', serif; font-size: 13px; font-weight: 700; color: var(--green); margin: 14px 2px 6px; }
+  .loc-btn { background: var(--soft); border: none; border-radius: 14px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--green); cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .loc-btn.primary { background: var(--green); color: white; }
+  .loc-btn.danger { background: none; color: var(--danger-fg); text-decoration: underline; padding: 6px 4px; }
+  .loc-input { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 13px; font-family: inherit; outline: none; background: white; box-sizing: border-box; }
+  .loc-form { background: white; border: 1.5px solid var(--green); border-radius: 12px; padding: 12px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 8px; }
+  .loc-form label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .loc-pick { display: block; width: 100%; text-align: left; padding: 11px 12px; margin-bottom: 6px; background: white; border: 1.5px solid var(--border); border-radius: 12px; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; color: var(--text, inherit); }
+  .loc-pick:hover { border-color: var(--green); }
+  .loc-pick small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); margin-top: 2px; }
 
   /* ── Grid ── */
   #grid-wrap { max-width: 1400px; margin: 0 auto; padding: 10px 12px 100px; }
@@ -96,7 +110,7 @@
 
   /* ── Overlay + Modal ── */
   #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
-  #overlay.hidden, #form-overlay.hidden, #lightbox.hidden, #bulk-bar.hidden, #analysis-overlay.hidden, #move-photo-overlay.hidden, #stats-overlay.hidden, #ask-overlay.hidden, #verify-overlay.hidden, #pots-overlay.hidden, #container-overlay.hidden { display: none !important; }
+  #overlay.hidden, #form-overlay.hidden, #lightbox.hidden, #bulk-bar.hidden, #analysis-overlay.hidden, #move-photo-overlay.hidden, #stats-overlay.hidden, #ask-overlay.hidden, #verify-overlay.hidden, #pots-overlay.hidden, #container-overlay.hidden, #locations-overlay.hidden, #loc-picker-overlay.hidden { display: none !important; }
   .card.selected { outline: 3px solid var(--green); outline-offset: -1px; }
   .card .select-check { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.55); color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; z-index: 2; pointer-events: none; }
   .card.selected .select-check { background: var(--green); }
@@ -212,6 +226,7 @@
       <div style="display:flex;align-items:center;gap:8px">
         <button id="add-plant-btn" title="Add a new plant" style="background:var(--cream);color:var(--green);border:none;border-radius:16px;font-size:13px;font-weight:700;padding:4px 11px;cursor:pointer;font-family:inherit;white-space:nowrap">+ Add</button>
         <a id="bulk-upload-link" href="photo-upload.html" title="Bulk photo upload" style="background:rgba(255,255,255,.2);color:white;border-radius:16px;font-size:11px;font-weight:700;padding:4px 10px;font-family:inherit;white-space:nowrap;text-decoration:none">📷 Bulk</a>
+        <button id="places-btn" title="Manage locations" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📍</button>
         <button id="stats-btn" title="Garden stats" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📊</button>
         <button id="theme-btn" title="Toggle dark mode" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">🌙</button>
         <button id="export-btn" style="background:rgba(255,255,255,.2);border:none;border-radius:16px;color:white;font-size:11px;font-weight:700;padding:4px 10px;cursor:pointer;font-family:inherit;white-space:nowrap">⬇ Export</button>
@@ -378,6 +393,12 @@
       <div id="f-loc-hint" style="display:none;font-size:11px;color:var(--muted);margin-top:4px"></div>
     </div>
 
+    <div class="field-wrap" id="f-category-wrap">
+      <div class="field-label">Group <span style="font-weight:400;color:var(--muted);font-size:11px">— optional, e.g. Veggies, Mints, Culinary Herbs</span></div>
+      <input type="text" id="f-category" list="f-category-options" style="width:100%;padding:9px 11px;border-radius:10px;border:1.5px solid var(--border);font-size:13px;font-family:inherit;outline:none;background:white" placeholder="No group">
+      <datalist id="f-category-options"></datalist>
+    </div>
+
     <div class="field-wrap">
       <div class="field-label">Container / pot <span style="font-weight:400;color:var(--muted);font-size:11px">— leave blank if in-ground or in a bed</span></div>
       <input type="text" id="f-pot" list="f-pot-options" style="width:100%;padding:9px 11px;border-radius:10px;border:1.5px solid var(--border);font-size:13px;font-family:inherit;outline:none;background:white" placeholder="e.g. White ceramic 6-inch · skip for in-ground">
@@ -439,6 +460,7 @@
   </div>
   <button data-bulk-kind="water"   style="background:var(--cream);color:var(--green);border:none;border-radius:18px;padding:8px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer">💧 Water</button>
   <button data-bulk-kind="feed"    style="background:var(--cream);color:var(--green);border:none;border-radius:18px;padding:8px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer">🍴 Feed</button>
+  <button id="bulk-move-btn"       style="background:var(--cream);color:var(--green);border:none;border-radius:18px;padding:8px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer">📍 Move</button>
   <button id="bulk-analyze-btn"    style="background:linear-gradient(135deg,#7c3aed,#6d28d9);color:white;border:none;border-radius:18px;padding:8px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer">🔍 Analyze</button>
 </div>
 
@@ -486,6 +508,31 @@
       <button id="container-close" style="background:var(--soft);border:none;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer;color:var(--muted);font-family:inherit;line-height:1;padding:0;flex-shrink:0">×</button>
     </div>
     <div id="container-body"></div>
+  </div>
+</div>
+
+<!-- ── Locations modal: the managed list of places (migration 010) ── -->
+<div id="locations-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:135;display:flex;align-items:center;justify-content:center;padding:14px">
+  <div style="background:var(--cream);border-radius:18px;padding:0 18px 18px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;font-family:inherit;box-shadow:0 12px 40px rgba(0,0,0,.4)">
+    <div style="position:sticky;top:0;background:var(--cream);padding-top:18px;padding-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border);margin-bottom:10px;z-index:1">
+      <div style="flex:1;min-width:0">
+        <div style="font-family:'Fraunces',serif;font-size:18px;font-weight:700;line-height:1.2">📍 Locations</div>
+        <div id="locations-subtitle" style="font-size:11px;color:var(--muted);margin-top:3px"></div>
+      </div>
+      <button id="locations-close" style="background:var(--soft);border:none;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer;color:var(--muted);font-family:inherit;line-height:1;padding:0;flex-shrink:0">×</button>
+    </div>
+    <div id="locations-body"></div>
+  </div>
+</div>
+
+<!-- ── Location picker: pick a destination (bulk move) ── -->
+<div id="loc-picker-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:150;display:flex;align-items:flex-end;justify-content:center">
+  <div style="background:var(--cream);border-radius:18px 18px 0 0;padding:0 18px 24px;max-width:500px;width:100%;max-height:80vh;overflow-y:auto;font-family:inherit">
+    <div style="position:sticky;top:0;background:var(--cream);padding:16px 0 10px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div id="loc-picker-title" style="font-family:'Fraunces',serif;font-size:17px;font-weight:700"></div>
+      <button id="loc-picker-close" style="background:var(--soft);border:none;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer;color:var(--muted);font-family:inherit;line-height:1;padding:0">×</button>
+    </div>
+    <div id="loc-picker-body"></div>
   </div>
 </div>
 
@@ -598,6 +645,10 @@ let hasPotsTable  = false;  // set true after loadData if pots table exists (mig
 let hasContainersTable = false; // set true after loadData if containers table exists (migration 009)
 let POTS = [];               // pots inventory rows from the pots table
 let CONTAINERS = [];         // active containers (planters/stands/beds holding multiple plants)
+let LOCATIONS = [];          // managed places (migration 010); plants.loc matches .name
+let hasLocationsTable = false;
+let hasCategoryCol = false;  // plants.category ("Group" in the UI), migration 010
+let catFilter = 'all';
 let selectedId = null;
 let tab = 'today';   // dashboard view — daily check-in is the primary landing
 let locFilter = 'all';
@@ -876,6 +927,18 @@ async function loadData() {
   } catch (e) {
     CONTAINERS = [];
     hasContainersTable = false;
+  }
+
+  // Locations table (migration 010) — managed list of places. Best-effort:
+  // before the migration, locations are derived from plants.loc strings.
+  hasCategoryCol = PLANTS.length > 0 && 'category' in PLANTS[0];
+  try {
+    const lRes = await sb.from('locations').select('*').order('sort_order').order('name');
+    hasLocationsTable = !lRes.error;
+    LOCATIONS = lRes.error ? [] : (lRes.data || []);
+  } catch (e) {
+    LOCATIONS = [];
+    hasLocationsTable = false;
   }
   overrides = {};
   photoURLs = {};
@@ -1171,7 +1234,8 @@ function getFilteredPlants() {
     if (p.container_id && !q && tab !== 'lost') return false;
     if (!tabMatches(p)) return false;
     if (locFilter !== 'all' && p.loc !== locFilter) return false;
-    if (q) return p.name.toLowerCase().includes(q) || (p.sci||'').toLowerCase().includes(q) || (p.sub||'').toLowerCase().includes(q) || p.loc.toLowerCase().includes(q);
+    if (catFilter !== 'all' && (p.category || '') !== catFilter) return false;
+    if (q) return p.name.toLowerCase().includes(q) || (p.sci||'').toLowerCase().includes(q) || (p.sub||'').toLowerCase().includes(q) || p.loc.toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q);
     return true;
   });
   return sortPlants(list);
@@ -1203,6 +1267,7 @@ function getFilteredContainers() {
       if (ctype !== tab) return false;
     }
     if (locFilter !== 'all' && c.loc !== locFilter) return false;
+    if (catFilter !== 'all' && !kids.some(k => (k.category || '') === catFilter)) return false;
     if (q) return c.label.toLowerCase().includes(q) || (c.loc || '').toLowerCase().includes(q);
     return true;
   });
@@ -1237,10 +1302,25 @@ function renderLocPills() {
   // Location pills only show when narrowing by type (Indoor/Outdoor). They're
   // hidden on All and Attention to keep the header from being overwhelming.
   if (q || (tab !== 'indoor' && tab !== 'outdoor')) { bar.innerHTML = ''; return; }
-  const locs = ['all', ...new Set(PLANTS.filter(p => isActive(p) && tabMatches(p)).map(p => p.loc))];
-  bar.innerHTML = locs.map(loc =>
-    `<button class="loc-pill${locFilter === loc ? ' active' : ''}" data-loc="${loc}">${loc === 'all' ? 'All Areas' : loc}</button>`
+  const inTab = PLANTS.filter(p => isActive(p) && tabMatches(p));
+  const used = new Set(inTab.map(p => p.loc));
+  // Managed order (sort_order) when the locations table exists; any stray
+  // strings not in the table are appended so nothing becomes unreachable.
+  const ordered = allLocationNames().filter(n => used.has(n));
+  const locs = ['all', ...ordered, ...[...used].filter(n => !ordered.includes(n)).sort()];
+  let html = locs.map(loc =>
+    `<button class="loc-pill${locFilter === loc ? ' active' : ''}" data-loc="${escapeHtml(loc)}">${loc === 'all' ? 'All Areas' : escapeHtml(loc)}</button>`
   ).join('');
+  // Group pills — only for groups present among what the location filter shows
+  const cats = [...new Set(inTab
+    .filter(p => locFilter === 'all' || p.loc === locFilter)
+    .map(p => (p.category || '').trim()).filter(Boolean))].sort();
+  if (cats.length) {
+    html += '<span class="pill-sep"></span>' + ['all', ...cats].map(c =>
+      `<button class="loc-pill${catFilter === c ? ' active' : ''}" data-cat="${escapeHtml(c)}">${c === 'all' ? 'All Groups' : '🏷 ' + escapeHtml(c)}</button>`
+    ).join('');
+  }
+  bar.innerHTML = html;
 }
 
 function renderAttentionBadge() {
@@ -1415,7 +1495,7 @@ function renderGrid() {
         </div>
         <div class="card-body">
           <div class="card-name">${escapeHtml(c.label)}</div>
-          <div class="card-loc">${escapeHtml(c.loc)}</div>
+          <div class="card-loc">${escapeHtml(shortLocName(c.loc))}</div>
           ${dueLabel}
         </div>
       </div>`;
@@ -1441,7 +1521,7 @@ function renderGrid() {
         <div class="card-body">
           <div class="card-name"${isDead ? ' style="color:var(--muted)"' : ''}>${p.name}</div>
           ${p.sub ? `<div class="card-sub">${p.sub}</div>` : ''}
-          <div class="card-loc">${p.loc}</div>
+          <div class="card-loc">${escapeHtml(placeLabel(p))}</div>
           ${isDead ? `<div style="font-size:11px;color:var(--muted);font-style:italic;margin-top:4px">Did not survive — ${new Date(p.deceased_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>` : ''}
           ${!isDead && h ? `<span class="health-badge" style="color:${hm.color};background:${hm.bg}">${hm.emoji ? hm.emoji + ' ' : ''}${hm.label}</span>` : ''}
           ${!isDead && st ? `<div class="card-status">${st}</div>` : ''}
@@ -1549,7 +1629,7 @@ function renderToday() {
           : '<div class="today-row-img placeholder">🌱</div>'}
         <div class="today-row-body">
           <div class="today-row-name">${escapeHtml(p.name)}</div>
-          <div class="today-row-sub">${p.sub ? escapeHtml(p.sub) + ' · ' : ''}${escapeHtml(p.loc)}</div>
+          <div class="today-row-sub">${p.sub ? escapeHtml(p.sub) + ' · ' : ''}${escapeHtml(placeLabel(p))}</div>
           ${meta || ''}
         </div>
         ${action || ''}
@@ -1598,7 +1678,7 @@ function renderToday() {
           : '<div class="today-row-img placeholder">🪴</div>'}
         <div class="today-row-body">
           <div class="today-row-name">📦 ${escapeHtml(c.label)}</div>
-          <div class="today-row-sub">${escapeHtml(c.loc)} · ${kids.length} plant${kids.length === 1 ? '' : 's'}</div>
+          <div class="today-row-sub">${escapeHtml(shortLocName(c.loc))} · ${kids.length} plant${kids.length === 1 ? '' : 's'}</div>
           <div class="today-row-meta${status.dueIn < 0 ? ' overdue' : ''}">${status.dueIn === 0 ? 'Due today' : (status.dueIn < 0 ? Math.abs(status.dueIn) + 'd overdue' : 'Due in ' + status.dueIn + 'd')}</div>
         </div>
         ${action}
@@ -1855,7 +1935,8 @@ function openModal(id) {
     : '';
   document.getElementById('meta-grid').innerHTML = `
     ${potCell}
-    <div class="meta-cell"><div class="meta-label">Location</div><div class="meta-val">${p.loc}</div></div>
+    <div class="meta-cell"><div class="meta-label">Location</div><div class="meta-val">${escapeHtml(p.loc)}</div></div>
+    ${p.category ? `<div class="meta-cell"><div class="meta-label">Group</div><div class="meta-val">${escapeHtml(p.category)}</div></div>` : ''}
     ${acquiredCell}
     <div class="meta-cell"><div class="meta-label">Plant ID</div><div class="meta-val" style="font-family:monospace;font-size:13px;color:var(--green);font-weight:700">${p.id}</div></div>`;
 
@@ -2694,7 +2775,7 @@ async function downloadPhoto(id) {
 
 // ── Export all data ──────────────────────────────────────────────────────────
 function exportCSV() {
-  const headers = ['ID','Name','Sub','Scientific Name','Type','Location','Container','Toxic','Health','Status','Care Notes','Notes','Last Updated','Has Photo'];
+  const headers = ['ID','Name','Sub','Scientific Name','Type','Location','Group','Container','Toxic','Health','Status','Care Notes','Notes','Last Updated','Has Photo'];
   const rows = PLANTS.map(p => {
     const ov = overrides[p.id] || {};
     const cell = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
@@ -2705,6 +2786,7 @@ function exportCSV() {
       cell(p.sci || ''),
       cell(p.type),
       cell(p.loc),
+      cell(p.category || ''),
       cell(p.pot),
       cell(p.toxic ? 'YES - TOXIC TO DOGS' : 'No'),
       cell(ov.health || ''),
@@ -2827,9 +2909,14 @@ function openPlantForm(mode, plant) {
   document.getElementById('f-identify-btn').textContent = '📷 Photo first — auto-fill from a picture';
 
   // Populate location datalist from existing (non-archived) plants
-  const locs = [...new Set(PLANTS.filter(isActive).map(p => p.loc))].sort();
-  document.getElementById('f-loc-options').innerHTML =
-    locs.map(l => '<option value="' + l.replace(/"/g, '&quot;') + '">').join('');
+  document.getElementById('f-loc-options').innerHTML = allLocationNames().map(name => {
+    const l = locationByName(name);
+    const label = l ? [l.site, l.indoor ? 'indoor' : 'outdoor'].filter(Boolean).join(' · ') : '';
+    return '<option value="' + escapeHtml(name) + '"' + (label ? ' label="' + escapeHtml(label) + '"' : '') + '>';
+  }).join('');
+  document.getElementById('f-category-options').innerHTML =
+    allCategories().map(c => '<option value="' + escapeHtml(c) + '">').join('');
+  document.getElementById('f-category-wrap').style.display = hasCategoryCol ? '' : 'none';
 
   // Populate pot datalist. Order: available pots first (labeled "available"),
   // then in-use pots so the user can co-locate plants in the same container
@@ -2858,6 +2945,7 @@ function openPlantForm(mode, plant) {
   document.getElementById('f-sci').value    = plant?.sci  || '';
   document.getElementById('f-loc').value    = plant?.loc  || '';
   document.getElementById('f-pot').value    = plant?.pot  || '';
+  document.getElementById('f-category').value = plant?.category || '';
   document.getElementById('f-toxic').checked = !!plant?.toxic;
   document.getElementById('f-water-every').value = plant?.water_every_days ?? '';
   document.getElementById('f-feed-every').value  = plant?.feed_every_days  ?? '';
@@ -2912,18 +3000,31 @@ function updateLocHint() {
   const hint = document.getElementById('f-loc-hint');
   const c = CONTAINERS.find(x => x.id === document.getElementById('f-container').value);
   const loc = document.getElementById('f-loc').value.trim();
-  if (!c || !c.loc) { hint.style.display = 'none'; return; }
-  hint.style.display = 'block';
-  hint.textContent = loc === c.loc
-    ? 'From ' + c.label
-    : 'Differs from ' + c.label + ' (' + c.loc + ')';
+  const l = locationByName(loc);
+  let msg = '';
+  if (c && c.loc) {
+    msg = loc === c.loc ? 'From ' + c.label : 'Differs from ' + c.label + ' (' + c.loc + ')';
+  } else if (hasLocationsTable && loc && !l) {
+    msg = 'New location — it will be added to your list';
+  } else if (l) {
+    msg = [l.site !== l.name ? l.site : '', l.indoor ? 'Indoor' : 'Outdoor'].filter(Boolean).join(' · ');
+  }
+  hint.style.display = msg ? 'block' : 'none';
+  hint.textContent = msg;
+}
+// Picking a known location also sets Indoor/Outdoor to match it.
+function applyLocationType() {
+  const l = locationByName(document.getElementById('f-loc').value);
+  if (!l) return;
+  const radio = document.querySelector('input[name="f-type"][value="' + (l.indoor ? 'indoor' : 'outdoor') + '"]');
+  if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
 }
 document.getElementById('f-container').addEventListener('change', () => {
   const c = CONTAINERS.find(x => x.id === document.getElementById('f-container').value);
-  if (c && c.loc) document.getElementById('f-loc').value = c.loc;
+  if (c && c.loc) { document.getElementById('f-loc').value = c.loc; applyLocationType(); }
   updateLocHint();
 });
-document.getElementById('f-loc').addEventListener('input', updateLocHint);
+document.getElementById('f-loc').addEventListener('input', () => { updateLocHint(); applyLocationType(); });
 
 async function savePlant() {
   const btn = document.getElementById('form-save');
@@ -2934,8 +3035,11 @@ async function savePlant() {
   const type  = (document.querySelector('input[name="f-type"]:checked') || {}).value;
   const container_id = document.getElementById('f-container').value || null;
   // Blank location + a container → fall back to the container's location.
-  const loc   = document.getElementById('f-loc').value.trim()
+  const locTyped = document.getElementById('f-loc').value.trim()
     || (CONTAINERS.find(c => c.id === container_id)?.loc || '').trim();
+  // Snap to the managed spelling ("family room" → "Family Room")
+  const loc   = locationByName(locTyped)?.name || locTyped;
+  const category = document.getElementById('f-category').value.trim() || null;
   const pot   = document.getElementById('f-pot').value.trim() || null;
   const toxic = document.getElementById('f-toxic').checked;
   const water_raw = document.getElementById('f-water-every').value.trim();
@@ -2966,7 +3070,10 @@ async function savePlant() {
   const row = { id, name, sub, sci, type, loc, pot, toxic, water_every_days, feed_every_days, archived_at: null };
   if (hasSeasonalCol) row.seasonal_care = seasonal_care;
   if (hasContainersTable) row.container_id = container_id;
+  if (hasCategoryCol) row.category = category;
   if (acquired_at) row.created_at = acquired_at;
+  // A location typed in the form that isn't on the list yet gets added to it
+  await ensureLocation(loc, type === 'indoor');
   let res;
   if (formMode === 'add') {
     row.sort_order = PLANTS.length;   // append at end
@@ -3575,6 +3682,7 @@ document.getElementById('form-overlay').addEventListener('click', e => {
 // ── Event listeners ──────────────────────────────────────────────────────────
 document.getElementById('search').addEventListener('input', () => {
   locFilter = 'all';
+  catFilter = 'all';
   renderGrid();
 });
 
@@ -3605,6 +3713,7 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (!btn) return;
   tab = btn.dataset.tab;
   locFilter = 'all';
+  catFilter = 'all';
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
   renderGrid();
 });
@@ -3612,7 +3721,12 @@ document.getElementById('tabs').addEventListener('click', e => {
 document.getElementById('loc-bar').addEventListener('click', e => {
   const btn = e.target.closest('.loc-pill');
   if (!btn) return;
-  locFilter = btn.dataset.loc;
+  if (btn.dataset.cat !== undefined) {
+    catFilter = btn.dataset.cat;
+  } else {
+    locFilter = btn.dataset.loc;
+    catFilter = 'all';   // groups differ per location — start fresh
+  }
   renderGrid();
 });
 
@@ -3648,7 +3762,7 @@ function setSelectMode(on) {
 
 function updateBulkBar() {
   document.getElementById('bulk-count').textContent = selectedIds.size + ' selected';
-  document.querySelectorAll('#bulk-bar button[data-bulk-kind], #bulk-analyze-btn').forEach(btn => {
+  document.querySelectorAll('#bulk-bar button[data-bulk-kind], #bulk-analyze-btn, #bulk-move-btn').forEach(btn => {
     btn.style.opacity = selectedIds.size === 0 ? '.5' : '1';
     btn.disabled = selectedIds.size === 0;
   });
@@ -4001,6 +4115,299 @@ document.getElementById('stats-body').addEventListener('click', e => {
   if (e.target.id === 'verify-start-btn') startVerifySweep();
   if (e.target.id === 'open-pots-btn')   openPotsModal();
 });
+
+// ── Locations (migration 010) ───────────────────────────────────────────────
+// plants.loc is WHERE a plant is (matches locations.name); plants.category is
+// the optional Group (Veggies, Mints…). Before migration 010 the location list
+// is derived from plants and the manager is unavailable.
+function activeLocations() {
+  return LOCATIONS.filter(l => !l.archived_at)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name));
+}
+function locationByName(name) {
+  const k = (name || '').trim().toLowerCase();
+  if (!k) return null;
+  return activeLocations().find(l => (l.name || '').toLowerCase() === k) || null;
+}
+function allLocationNames() {
+  if (hasLocationsTable) return activeLocations().map(l => l.name);
+  return [...new Set(PLANTS.filter(isActive).map(p => p.loc))].sort();
+}
+function allCategories() {
+  return [...new Set(PLANTS.filter(isActive).map(p => (p.category || '').trim()).filter(Boolean))].sort();
+}
+function allSites() {
+  return [...new Set(activeLocations().map(l => (l.site || '').trim()).filter(Boolean))];
+}
+// "Back Yard — Garden" → "Garden" when the site already says Back Yard.
+function shortLocName(name) {
+  const l = locationByName(name);
+  if (l && l.site && name.startsWith(l.site + ' — ')) return name.slice(l.site.length + 3);
+  return name || '';
+}
+// Card / row subtitle: "Veggies · Garden", or just the location.
+function placeLabel(p) {
+  return (p.category ? p.category + ' · ' : '') + shortLocName(p.loc);
+}
+async function ensureLocation(name, indoor, site) {
+  if (!hasLocationsTable || !name || locationByName(name)) return;
+  const maxOrder = Math.max(0, ...activeLocations().map(l => l.sort_order || 0));
+  const res = await withKey('add location', () =>
+    sb.from('locations').insert({ name, site: site || null, indoor: !!indoor, sort_order: maxOrder + 10 }).select(),
+    { expectRows: true });
+  if (!res.error && res.data) LOCATIONS.push(...res.data);
+}
+// Every plant (any state) and container at `from` moves to `to`.
+async function moveLocationContents(from, to) {
+  const nPlants = PLANTS.filter(p => p.loc === from).length;
+  if (nPlants) {
+    const r = await withKey('move plants', () =>
+      sb.from('plants').update({ loc: to }).eq('loc', from).select('id'), { expectRows: true });
+    if (r.error) throw r.error;
+  }
+  if (CONTAINERS.some(c => c.loc === from)) {
+    const r = await withKey('move containers', () =>
+      sb.from('containers').update({ loc: to }).eq('loc', from).select('id'), { expectRows: true });
+    if (r.error) throw r.error;
+  }
+}
+
+let locEdit = null;  // null | 'new' | location id being edited
+
+function openLocationsModal() {
+  if (!hasLocationsTable) {
+    alert("Migration 010 hasn't been applied yet — run migrations/010_locations.sql in Supabase first.");
+    return;
+  }
+  locEdit = null;
+  renderLocationsModal();
+  document.getElementById('locations-overlay').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closeLocationsModal() {
+  document.getElementById('locations-overlay').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function locFormHtml(l) {
+  const id = l ? l.id : 'new';
+  const others = activeLocations().filter(x => !l || x.id !== l.id);
+  const count = l ? plantsAtLocationCount(l.name) : 0;
+  return `
+    <div class="loc-form" data-form-id="${id}">
+      <div><label>Name</label><input class="loc-input" data-f="name" value="${escapeHtml(l?.name || '')}" placeholder="e.g. Studio, Kitchen, Back Yard — Patio"></div>
+      <div style="display:flex;gap:8px">
+        <div style="flex:1"><label>Site</label>
+          <input class="loc-input" data-f="site" list="loc-site-options" value="${escapeHtml(l?.site || '')}" placeholder="Home, Studio, Back Yard…">
+        </div>
+        <div style="flex:1"><label>Inside or out</label>
+          <select class="loc-input" data-f="indoor">
+            <option value="indoor"${l?.indoor ? ' selected' : ''}>Indoor</option>
+            <option value="outdoor"${l && !l.indoor ? ' selected' : ''}>Outdoor</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap">
+        ${l ? `<button class="loc-btn danger" data-loc-act="remove" data-id="${id}" style="margin-right:auto">Remove…</button>` : ''}
+        <button class="loc-btn" data-loc-act="cancel">Cancel</button>
+        <button class="loc-btn primary" data-loc-act="save" data-id="${id}">${l ? 'Save' : 'Add location'}</button>
+      </div>
+      ${l ? `<div data-remove-panel="${id}" style="display:none;border-top:1px solid var(--border);padding-top:8px;font-size:12px">
+        ${count
+          ? `<div style="margin-bottom:6px">${count} plant${count === 1 ? ' is' : 's are'} here. Move ${count === 1 ? 'it' : 'them'} to:</div>
+             <select class="loc-input" data-f="moveTo">${others.map(o => `<option value="${escapeHtml(o.name)}">${escapeHtml(o.name)}</option>`).join('')}</select>`
+          : '<div style="margin-bottom:6px">Nothing is here — safe to remove.</div>'}
+        <div style="display:flex;justify-content:flex-end;margin-top:8px">
+          <button class="loc-btn primary" data-loc-act="confirm-remove" data-id="${id}" style="background:var(--danger-fg)">${count ? 'Move & remove' : 'Remove location'}</button>
+        </div>
+      </div>` : ''}
+    </div>`;
+}
+
+function plantsAtLocationCount(name) {
+  // Counts plants in any state so removing a location never orphans history
+  return PLANTS.filter(p => p.loc === name).length;
+}
+
+function renderLocationsModal() {
+  const locs = activeLocations();
+  const sites = [];
+  locs.forEach(l => { const s = l.site || 'Other'; if (!sites.includes(s)) sites.push(s); });
+  document.getElementById('locations-subtitle').textContent =
+    locs.length + ' locations' + (sites.length ? ' across ' + sites.length + ' site' + (sites.length === 1 ? '' : 's') : '') +
+    ' · tap one to rename, move or remove it';
+
+  const rowHtml = l => {
+    if (locEdit === l.id) return locFormHtml(l);
+    const active = PLANTS.filter(p => isActive(p) && p.loc === l.name).length;
+    const conts = CONTAINERS.filter(c => c.loc === l.name).length;
+    const meta = [l.indoor ? 'Indoor' : 'Outdoor',
+      active + ' plant' + (active === 1 ? '' : 's'),
+      conts ? conts + ' container' + (conts === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
+    return `<div class="loc-row" data-loc-act="edit" data-id="${l.id}" style="cursor:pointer">
+      <div style="flex:1;min-width:0">
+        <div class="loc-row-name">${escapeHtml(l.name)}</div>
+        <div class="loc-row-meta">${meta}</div>
+      </div>
+      <span style="color:var(--muted);font-size:18px">›</span>
+    </div>`;
+  };
+
+  document.getElementById('locations-body').innerHTML =
+    `<datalist id="loc-site-options">${allSites().map(s => `<option value="${escapeHtml(s)}">`).join('')}</datalist>` +
+    (locEdit === 'new'
+      ? locFormHtml(null)
+      : '<button class="loc-btn primary" data-loc-act="add" style="width:100%;padding:10px;font-size:13px">+ Add a location</button>') +
+    sites.map(site =>
+      `<div class="loc-site">${escapeHtml(site)}</div>` +
+      locs.filter(l => (l.site || 'Other') === site).map(rowHtml).join('')
+    ).join('');
+}
+
+async function saveLocation(id, form) {
+  const name = form.querySelector('[data-f="name"]').value.trim().replace(/\s+/g, ' ');
+  const site = form.querySelector('[data-f="site"]').value.trim() || null;
+  const indoor = form.querySelector('[data-f="indoor"]').value === 'indoor';
+  if (!name) { alert('Give the location a name.'); return; }
+  const clash = activeLocations().find(l => l.id !== id && l.name.toLowerCase() === name.toLowerCase());
+
+  if (id === 'new') {
+    if (clash) { alert('"' + clash.name + '" is already on your list.'); return; }
+    await ensureLocation(name, indoor, site);
+    return refreshAfterLocationChange();
+  }
+
+  const loc = LOCATIONS.find(l => l.id === id);
+  if (!loc) return;
+  if (clash) {
+    const n = plantsAtLocationCount(loc.name);
+    if (!confirm('"' + clash.name + '" already exists. Merge "' + loc.name + '" into it?' +
+      (n ? '\n\n' + n + ' plant' + (n === 1 ? '' : 's') + ' will move to "' + clash.name + '".' : ''))) return;
+    await moveLocationContents(loc.name, clash.name);
+    await withKey('remove location', () =>
+      sb.from('locations').update({ archived_at: new Date().toISOString() }).eq('id', loc.id).select(), { expectRows: true });
+    return refreshAfterLocationChange();
+  }
+
+  const typeChanged = indoor !== loc.indoor;
+  const here = PLANTS.filter(p => isActive(p) && p.loc === loc.name);
+  if (typeChanged && here.length &&
+      !confirm('Switch ' + here.length + ' plant' + (here.length === 1 ? '' : 's') + ' here to ' + (indoor ? 'Indoor' : 'Outdoor') + ' too?')) return;
+
+  const res = await withKey('save location', () =>
+    sb.from('locations').update({ name, site, indoor }).eq('id', loc.id).select(), { expectRows: true });
+  if (res.error) { alert('Save failed: ' + res.error.message); return; }
+  if (name !== loc.name) await moveLocationContents(loc.name, name);
+  if (typeChanged && here.length) {
+    const r = await withKey('update plant types', () =>
+      sb.from('plants').update({ type: indoor ? 'indoor' : 'outdoor' }).in('id', here.map(p => p.id)).select('id'),
+      { expectRows: true });
+    if (r.error) alert('Location saved, but updating plant types failed: ' + r.error.message);
+  }
+  return refreshAfterLocationChange();
+}
+
+async function removeLocation(id, form) {
+  const loc = LOCATIONS.find(l => l.id === id);
+  if (!loc) return;
+  const n = plantsAtLocationCount(loc.name);
+  if (n) {
+    const to = form.querySelector('[data-f="moveTo"]')?.value;
+    if (!to) { alert('Add another location first, so these plants have somewhere to go.'); return; }
+    await moveLocationContents(loc.name, to);
+  }
+  const res = await withKey('remove location', () =>
+    sb.from('locations').update({ archived_at: new Date().toISOString() }).eq('id', loc.id).select(), { expectRows: true });
+  if (res.error) { alert('Remove failed: ' + res.error.message); return; }
+  return refreshAfterLocationChange();
+}
+
+async function refreshAfterLocationChange() {
+  locEdit = null;
+  await loadData();
+  if (!document.getElementById('locations-overlay').classList.contains('hidden')) renderLocationsModal();
+}
+
+document.getElementById('places-btn').addEventListener('click', openLocationsModal);
+document.getElementById('locations-close').addEventListener('click', closeLocationsModal);
+document.getElementById('locations-overlay').addEventListener('click', e => {
+  if (e.target.id === 'locations-overlay') closeLocationsModal();
+});
+document.getElementById('locations-body').addEventListener('click', async e => {
+  const el = e.target.closest('[data-loc-act]');
+  if (!el) return;
+  const act = el.dataset.locAct;
+  const form = el.closest('.loc-form');
+  if (act === 'add')    { locEdit = 'new'; renderLocationsModal(); document.querySelector('.loc-form [data-f="name"]')?.focus(); return; }
+  if (act === 'edit')   { locEdit = el.dataset.id; renderLocationsModal(); return; }
+  if (act === 'cancel') { locEdit = null; renderLocationsModal(); return; }
+  if (act === 'remove') {
+    const panel = form.querySelector('[data-remove-panel]');
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    return;
+  }
+  if (act === 'save' || act === 'confirm-remove') {
+    el.disabled = true;
+    const label = el.textContent;
+    el.textContent = 'Saving…';
+    try {
+      if (act === 'save') await saveLocation(el.dataset.id, form);
+      else await removeLocation(el.dataset.id, form);
+    } catch (err) {
+      alert('Something went wrong: ' + (err.message || err));
+    }
+    if (el.isConnected) { el.disabled = false; el.textContent = label; }
+  }
+});
+
+// ── Location picker (bulk "Move to…") ───────────────────────────────────────
+function pickLocation(title) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById('loc-picker-overlay');
+    document.getElementById('loc-picker-title').textContent = title;
+    const locs = activeLocations();
+    const sites = [];
+    locs.forEach(l => { const s = l.site || 'Other'; if (!sites.includes(s)) sites.push(s); });
+    document.getElementById('loc-picker-body').innerHTML = sites.map(site =>
+      `<div class="loc-site">${escapeHtml(site)}</div>` +
+      locs.filter(l => (l.site || 'Other') === site).map(l =>
+        `<button class="loc-pick" data-name="${escapeHtml(l.name)}">${escapeHtml(l.name)}<small>${l.indoor ? 'Indoor' : 'Outdoor'}</small></button>`
+      ).join('')
+    ).join('');
+    const done = v => {
+      overlay.classList.add('hidden');
+      overlay.onclick = null;
+      resolve(v);
+    };
+    overlay.onclick = e => {
+      if (e.target === overlay || e.target.id === 'loc-picker-close') return done(null);
+      const b = e.target.closest('.loc-pick');
+      if (b) done(b.dataset.name);
+    };
+    overlay.classList.remove('hidden');
+  });
+}
+
+async function bulkMove() {
+  if (selectedIds.size === 0) return;
+  if (!hasLocationsTable) {
+    alert("Migration 010 hasn't been applied yet — run migrations/010_locations.sql in Supabase first.");
+    return;
+  }
+  const ids = [...selectedIds];
+  const to = await pickLocation('Move ' + ids.length + ' plant' + (ids.length === 1 ? '' : 's') + ' to…');
+  if (!to) return;
+  const l = locationByName(to);
+  const patch = { loc: to };
+  if (l) patch.type = l.indoor ? 'indoor' : 'outdoor';
+  const res = await withKey('move ' + ids.length + ' plants', () =>
+    sb.from('plants').update(patch).in('id', ids).select('id'), { expectRows: true });
+  if (res.error) { alert('Move failed: ' + res.error.message); return; }
+  setSelectMode(false);
+  await loadData();
+}
+document.getElementById('bulk-move-btn').addEventListener('click', bulkMove);
+
 
 // ── Manage Pots ─────────────────────────────────────────────────────────────
 function openPotsModal() {

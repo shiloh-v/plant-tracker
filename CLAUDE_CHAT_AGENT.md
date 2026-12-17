@@ -106,7 +106,8 @@ state so they can confirm.
 | `sub`              | text           | Variety/cultivar (e.g. `"Pacifica XP Dark Red"`) |
 | `sci`              | text           | Scientific name |
 | `type`             | text NOT NULL  | `indoor` or `outdoor` — must match the `i`/`o` id prefix |
-| `loc`              | text NOT NULL  | Location string (see [Locations](#locations) below) |
+| `loc`              | text NOT NULL  | WHERE the plant is. Must match an active `locations.name` (see [Locations](#locations)). |
+| `category`         | text           | "Group" in the UI — WHAT kind of planting (e.g. `Veggies`, `Mints`). Optional. |
 | `pot`              | text           | Container label. Null/empty = in-ground or in a bed. |
 | `status`           | text           | Short one-liner. Often rewritten by AI. |
 | `toxic`            | bool NOT NULL  | Toxic to dogs flag |
@@ -214,24 +215,25 @@ const next_sort = ((await s.json())[0]?.sort_order ?? 0) + 1;
 
 ## Locations
 
-Active locations the user has set up (case-sensitive). Use one of these when assigning a new plant unless they explicitly want a new location:
+Locations are a managed list in the `locations` table (migration 010). **Read it before assigning a plant** — don't guess names:
 
-- `Berries`
-- `Citrus Trees`
-- `Culinary Herbs`
-- `Family Room` (indoor)
-- `Front Porch`
-- `Herb Planter — Elevated` (also a container)
-- `Jack's Office` (indoor)
-- `Medicinal & Specialty`
-- `Mints`
-- `Ornamentals`
-- `Strawberry Planter — Elevated` (also a container)
-- `Sunroom` (indoor — may be empty now)
-- `The Archives` (indoor)
-- `Veggies`
+```
+GET /rest/v1/locations?select=name,site,indoor&archived_at=is.null&order=sort_order
+```
 
-If the user wants a new location, just use the new string — no separate "locations" table.
+| Column        | Notes |
+|---------------|-------|
+| `name`        | Unique among active rows. `plants.loc` and `containers.loc` store this string. |
+| `site`        | Grouping: `Home`, `Studio`, `Back Yard`, `Front Porch` |
+| `indoor`      | Plants here should have `type` = `indoor` (true) or `outdoor` (false) |
+| `sort_order`  | Display order |
+| `archived_at` | Set = removed from the list |
+
+As of migration 010: Home (Family Room, Living Room, Jack's Office), Studio, Back Yard (`Back Yard — Garden` = gated garden area, `Back Yard — Patio` = outside the gate), Front Porch.
+
+- **New location:** insert a `locations` row first, then use its name on the plant.
+- **Rename:** update the `locations` row AND every `plants.loc` / `containers.loc` with the old name.
+- **Groups** (Veggies, Mints, Berries, Culinary Herbs, Medicinal & Specialty, Ornamentals, Citrus Trees) are `plants.category`, not locations.
 
 ---
 
@@ -509,6 +511,8 @@ If you see a 200 + a plant id, you're set.
 - **Active plant** = `archived_at IS NULL AND deceased_at IS NULL`
 - **Lost / deceased** = `deceased_at IS NOT NULL` (still in DB for memorial)
 - **Archived** = `archived_at IS NOT NULL` (retired — gifted, sold)
+- **Location** = where a plant physically is (`plants.loc` → `locations.name`).
+- **Group** = optional kind of planting (`plants.category`), e.g. Veggies, Mints.
 - **Container** = a multi-plant home (e.g. herb planter, plant stand). Plants reference via `container_id`.
 - **Pot** = a single-plant container, free-text label on `plants.pot`, optionally tracked as a `pots` row.
 - **Care event** = a water/feed/repot/prune/inspect/other action, attached to a plant OR a container.
@@ -517,4 +521,4 @@ If you see a 200 + a plant id, you're set.
 
 ---
 
-Last updated: 2026-06-26 (post-migration 009 — containers).
+Last updated: 2026-12-17 (post-migration 010 — managed locations + groups).
