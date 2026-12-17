@@ -466,9 +466,16 @@ async function withKey(label, fn, opts = {}) {
 //    PHOTO_UPLOADER.md was moved to the plants table in migration 001) ──────
 let PLANTS = [];
 let POTS = [];  // active (non-retired) pots, so cards can target a pot instead of a plant
+let CONTAINERS = [];  // active multi-plant containers (planters, stands, beds) — also photo targets
+// Pots and containers hold ONE photo each at a fixed path (upserted), unlike
+// plants which keep a timestamped history folder.
+const SINGLE_PHOTO_KINDS = { pot: { table: 'pots', folder: 'pots', noun: 'pot', icon: '🪴' },
+                             container: { table: 'containers', folder: 'containers', noun: 'container', icon: '📦' } };
+function isSinglePhotoKind(k) { return Object.prototype.hasOwnProperty.call(SINGLE_PHOTO_KINDS, k || ''); }
+function kindIcon(k) { return isSinglePhotoKind(k) ? SINGLE_PHOTO_KINDS[k].icon : '🌱'; }
 async function loadPlants() {
   // Includes `pot` so the pot picker can show "🌱 with <plant>" or "available"
-  const { data, error } = await sb.from('plants').select('id, name, sub, sci, loc, type, pot, archived_at, deceased_at')
+  const { data, error } = await sb.from('plants').select('id, name, sub, sci, loc, type, pot, container_id, archived_at, deceased_at')
     .order('name');
   if (error) { showToast('Failed to load plants: ' + error.message); return; }
   // Hide both archived AND deceased plants from photo-to-plant matching —
@@ -491,11 +498,32 @@ async function loadPots() {
     POTS = (data || []).filter(p => !p.retired_at);
   } catch (e) { POTS = []; }
 }
+async function loadContainers() {
+  // Table only exists after migration 009 — treat any error as "no containers".
+  try {
+    const { data, error } = await sb.from('containers').select('id, label, loc, retired_at').order('label');
+    if (error) { CONTAINERS = []; return; }
+    CONTAINERS = (data || []).filter(c => !c.retired_at);
+  } catch (e) { CONTAINERS = []; }
+}
+function plantsInContainer(id) {
+  return PLANTS.filter(p => p.container_id === id);
+}
+function containerMeta(c) {
+  const n = plantsInContainer(c.id).length;
+  const showLoc = c.loc && c.loc !== c.label;  // planters use their own name as location
+  return 'container · ' + (showLoc ? c.loc + ' · ' : '') + n + ' plant' + (n === 1 ? '' : 's');
+}
 
-// Unified target lookup — cards can target either a plant or a pot.
-// Plant ids look like i01/o02; pot ids are UUIDs — no collision possible.
+// Unified target lookup — cards can target a plant, a pot, or a container.
+// Plant ids look like i01/o02; pot + container ids are UUIDs, disambiguated
+// by card.targetKind.
 function findTarget(card) {
   if (!card?.plantId) return null;
+  if (card.targetKind === 'container') {
+    const c = CONTAINERS.find(x => x.id === card.plantId);
+    return c ? { kind: 'container', id: c.id, label: c.label, meta: containerMeta(c), raw: c } : null;
+  }
   if (card.targetKind === 'pot') {
     const p = POTS.find(x => x.id === card.plantId);
     return p ? { kind: 'pot', id: p.id, label: p.label, meta: 'pot', raw: p } : null;
@@ -542,7 +570,14 @@ function searchTargets(q) {
     if (a.isEmpty !== b.isEmpty) return a.isEmpty ? -1 : 1;
     return a.label.localeCompare(b.label);
   });
-  return [...plants, ...pots].slice(0, 80);
+  const containers = CONTAINERS
+    .filter(c => !q
+      || (c.label || '').toLowerCase().includes(q)
+      || (c.loc || '').toLowerCase().includes(q)
+      || 'container'.includes(q)
+      || plantsInContainer(c.id).some(p => (p.name || '').toLowerCase().includes(q)))
+    .map(c => ({ kind: 'container', id: c.id, label: c.label, meta: containerMeta(c), raw: c }));
+  return [...plants, ...containers, ...pots].slice(0, 80);
 }
 
 // ── Image compression (same params as index.html) ───────────────────────────
@@ -782,22 +817,23 @@ async function addFiles(fileList) {
 async function checkDuplicate(card) {
   if (card.status !== 'ready' || card.force) return;
   const plantId = card.plantId;
-  const isPot = card.targetKind === 'pot';
+  const kind = card.targetKind;
+  const single = isSinglePhotoKind(kind);
 
   if (card.tsReady) await card.tsReady;
   if (card.plantId !== plantId || card.status !== 'ready') return;
 
-  // Pots: skip filename-collision check (path is fixed, last-wins overwrite).
-  // Flag any earlier card in this batch already targeting the same pot — only
-  // one of them will survive after upload, so make it explicit.
-  if (isPot) {
+  // Pots/containers: skip filename-collision check (path is fixed, last-wins
+  // overwrite). Flag any earlier card in this batch already targeting the same
+  // one — only one of them will survive after upload, so make it explicit.
+  if (single) {
     const earlier = cards.find(c =>
-      c.uid !== card.uid && c.targetKind === 'pot' && c.plantId === plantId &&
+      c.uid !== card.uid && c.targetKind === kind && c.plantId === plantId &&
       (c.status === 'ready' || c.status === 'uploading' || c.status === 'done')
     );
     if (earlier) {
       card.status = 'duplicate';
-      card.errorMsg = 'Another card already targets this pot (' + earlier.file.name + ') — only the last upload would survive';
+      card.errorMsg = 'Another card already targets this ' + SINGLE_PHOTO_KINDS[kind].noun + ' (' + earlier.file.name + ') — only the last upload would survive';
       markDirty(card);
       renderCard(card);
       updateSummary();
@@ -827,7 +863,7 @@ async function checkDuplicate(card) {
   if (card.plantId !== plantId || card.status !== 'ready') return;
   const earlier = cards.find(c =>
     c.uid !== card.uid &&
-    c.targetKind !== 'pot' &&
+    !isSinglePhotoKind(c.targetKind) &&
     c.plantId === plantId &&
     c.sha && c.sha === card.sha &&
     (c.status === 'ready' || c.status === 'uploading' || c.status === 'done')
@@ -873,9 +909,9 @@ function buildCombobox(card, opts) {
   wrap.className = 'combobox' + (card.plantId ? ' has-pick' : '');
   // Picked target — unified across plants + pots
   const picked = findTarget(card);
-  const pickedLabel = picked ? (picked.kind === 'pot' ? '🪴 ' : '') + picked.label : '';
+  const pickedLabel = picked ? (isSinglePhotoKind(picked.kind) ? kindIcon(picked.kind) + ' ' : '') + picked.label : '';
   wrap.innerHTML =
-    '<input type="text" placeholder="Search plant or pot…" value="' + esc(pickedLabel) + '">' +
+    '<input type="text" placeholder="Search plant, pot or container…" value="' + esc(pickedLabel) + '">' +
     (card.plantId ? '<button type="button" class="clear" title="Clear">×</button>' : '') +
     '<div class="list"></div>';
   const input = wrap.querySelector('input');
@@ -892,7 +928,7 @@ function buildCombobox(card, opts) {
       list.innerHTML = '<div class="empty">No matches</div>';
     } else {
       list.innerHTML = filtered.map((t, i) => {
-        const icon = t.kind === 'pot' ? '🪴' : '🌱';
+        const icon = kindIcon(t.kind);
         const emptyCls = (t.kind === 'pot' && t.isEmpty) ? ' pot-empty' : '';
         return '<div class="opt' + (i === activeIdx ? ' active' : '') + emptyCls + '" data-id="' + esc(t.id) + '" data-kind="' + t.kind + '">' +
           '<div class="opt-name">' + icon + ' ' + esc(t.label) + '</div>' +
@@ -998,7 +1034,7 @@ function openCardPhotoModal(uid) {
   const idx = cards.findIndex(c => c.uid === uid);
   const target = findTarget(card);
   document.getElementById('cp-nav-info').textContent = 'Photo ' + (idx + 1) + ' of ' + cards.length + ' · ' + (target
-    ? '✓ ' + (target.kind === 'pot' ? '🪴 ' : '') + target.label
+    ? '✓ ' + (isSinglePhotoKind(target.kind) ? kindIcon(target.kind) + ' ' : '') + target.label
     : (card.status === 'unassigned' ? 'unassigned' : card.status));
   document.getElementById('cp-prev').disabled = idx <= 0;
   document.getElementById('cp-next').disabled = idx >= cards.length - 1;
@@ -1258,7 +1294,7 @@ function pickFilename(plantId, card, usedInBatch) {
 async function uploadCard(card, usedInBatch) {
   if (card.status !== 'ready') return;
   const plantId = card.plantId;
-  const isPot = card.targetKind === 'pot';
+  const single = isSinglePhotoKind(card.targetKind) ? SINGLE_PHOTO_KINDS[card.targetKind] : null;
   card.status = 'uploading';
   card.errorMsg = '';
   markDirty(card);
@@ -1268,26 +1304,26 @@ async function uploadCard(card, usedInBatch) {
   try {
     const blob = await compress(card.file);
 
-    if (isPot) {
-      // Pot photos: always at pots/<id>.jpg with upsert (one photo per pot).
-      // No filename collision check — last assignment wins.
-      const path = 'pots/' + plantId + '.jpg';
+    if (single) {
+      // Pot/container photos: always at <folder>/<id>.jpg with upsert (one
+      // photo each). No filename collision check — last assignment wins.
+      const path = single.folder + '/' + plantId + '.jpg';
       const upRes = await withTimeout(
-        withKey('upload pot photo', () =>
+        withKey('upload ' + single.noun + ' photo', () =>
           sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true })
         ),
         60000, 'Storage upload'
       );
       if (upRes.error) throw new Error(upRes.error.message || 'Upload failed');
 
-      // Update pots.photo_ts so the index.html UI bypasses cache + shows the new image
+      // Update <table>.photo_ts so the index.html UI bypasses cache + shows the new image
       const photo_ts = card.ts || Date.now();
       const upd = await withTimeout(
-        withKey('record pot photo', () =>
-          sb.from('pots').update({ photo_ts }).eq('id', plantId).select().single()),
-        20000, 'Update pot'
+        withKey('record ' + single.noun + ' photo', () =>
+          sb.from(single.table).update({ photo_ts }).eq('id', plantId).select().single()),
+        20000, 'Update ' + single.noun
       );
-      if (upd.error) throw new Error(upd.error.message || 'Failed to update pot');
+      if (upd.error) throw new Error(upd.error.message || 'Failed to update ' + single.noun);
     } else {
       const picked = pickFilename(plantId, card, usedInBatch);
       const path = plantId + '/' + picked.name;
@@ -1556,7 +1592,7 @@ async function restoreFromIDB() {
       file,
       previewUrl,
       plantId: r.plantId || '',
-      targetKind: r.targetKind || '',  // '' (legacy plant) | 'plant' | 'pot'
+      targetKind: r.targetKind || '',  // '' (legacy plant) | 'plant' | 'pot' | 'container'
       status: r.status === 'uploading' ? 'ready' : (r.status || 'unassigned'),
       errorMsg: r.errorMsg || '',
       ts: r.ts || null,
@@ -2767,6 +2803,7 @@ document.getElementById('cluster-overlay').addEventListener('click', e => {
 
 loadPlants();
 loadPots();
+loadContainers();
 restoreFromIDB();
 </script>
 </body>

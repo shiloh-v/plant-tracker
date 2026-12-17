@@ -375,6 +375,7 @@
       <div class="field-label">Location *</div>
       <input type="text" id="f-loc" list="f-loc-options" style="width:100%;padding:9px 11px;border-radius:10px;border:1.5px solid var(--border);font-size:13px;font-family:inherit;outline:none;background:white" placeholder="e.g. Family Room">
       <datalist id="f-loc-options"></datalist>
+      <div id="f-loc-hint" style="display:none;font-size:11px;color:var(--muted);margin-top:4px"></div>
     </div>
 
     <div class="field-wrap">
@@ -2871,6 +2872,9 @@ function openPlantForm(mode, plant) {
     CONTAINERS.map(c =>
       `<option value="${c.id}" ${plant?.container_id === c.id ? 'selected' : ''}>${escapeHtml(c.label)} (${escapeHtml(c.loc)})</option>`
     ).join('');
+  // Opening the form never rewrites the saved location — only an actual
+  // container change does (see the f-container change listener).
+  updateLocHint();
   // Acquired date — populate from plant.created_at on edit, today on add
   const acquired = plant?.created_at ? new Date(plant.created_at) : new Date();
   const acqStr = acquired.getFullYear() + '-'
@@ -2901,6 +2905,26 @@ document.querySelectorAll('input[name="f-type"]').forEach(r => {
   });
 });
 
+// Container → location inheritance. Picking a container fills Location with
+// the container's location, since the plant physically lives there. The field
+// stays editable for the rare plant that should differ.
+function updateLocHint() {
+  const hint = document.getElementById('f-loc-hint');
+  const c = CONTAINERS.find(x => x.id === document.getElementById('f-container').value);
+  const loc = document.getElementById('f-loc').value.trim();
+  if (!c || !c.loc) { hint.style.display = 'none'; return; }
+  hint.style.display = 'block';
+  hint.textContent = loc === c.loc
+    ? 'From ' + c.label
+    : 'Differs from ' + c.label + ' (' + c.loc + ')';
+}
+document.getElementById('f-container').addEventListener('change', () => {
+  const c = CONTAINERS.find(x => x.id === document.getElementById('f-container').value);
+  if (c && c.loc) document.getElementById('f-loc').value = c.loc;
+  updateLocHint();
+});
+document.getElementById('f-loc').addEventListener('input', updateLocHint);
+
 async function savePlant() {
   const btn = document.getElementById('form-save');
   const id    = document.getElementById('f-id').value.trim();
@@ -2908,7 +2932,10 @@ async function savePlant() {
   const sub   = document.getElementById('f-sub').value.trim() || null;
   const sci   = document.getElementById('f-sci').value.trim() || null;
   const type  = (document.querySelector('input[name="f-type"]:checked') || {}).value;
-  const loc   = document.getElementById('f-loc').value.trim();
+  const container_id = document.getElementById('f-container').value || null;
+  // Blank location + a container → fall back to the container's location.
+  const loc   = document.getElementById('f-loc').value.trim()
+    || (CONTAINERS.find(c => c.id === container_id)?.loc || '').trim();
   const pot   = document.getElementById('f-pot').value.trim() || null;
   const toxic = document.getElementById('f-toxic').checked;
   const water_raw = document.getElementById('f-water-every').value.trim();
@@ -2917,7 +2944,6 @@ async function savePlant() {
   const feed_every_days  = feed_raw  ? parseInt(feed_raw,  10) : null;
   const seasonal_care = document.getElementById('f-seasonal').checked;
   const care_notes = document.getElementById('f-care-notes').value.trim() || null;
-  const container_id = document.getElementById('f-container').value || null;
   const status = document.getElementById('f-status').value.trim() || null;
   // Acquired date — convert YYYY-MM-DD from <input type="date"> to an ISO
   // timestamp at noon local time so the date doesn't accidentally flip
