@@ -10,7 +10,7 @@
 //   PLANT_PASSPHRASE   — same value that's in your Supabase plant_key_ok()
 import Anthropic from '@anthropic-ai/sdk';
 
-const MODEL = 'claude-sonnet-4-6';
+const MODEL = 'claude-sonnet-5-5';
 
 const ID_SCHEMA = {
   type: 'object',
@@ -109,10 +109,14 @@ export default async function handler(req, res) {
 
   try {
     const anthropic = new Anthropic();
-    const message = await anthropic.messages.create({
+    const message = await anthropic.beta.messages.create({
       model: MODEL,
-      max_tokens: 1024,
-      output_config: { format: { type: 'json_schema', schema: ID_SCHEMA } },
+      // Sonnet 5.5 thinks by default and thinking counts toward max_tokens —
+      // leave headroom so the JSON/answer never gets cut off.
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: ID_SCHEMA } },
       messages: [{
         role: 'user',
         content: [
@@ -146,6 +150,10 @@ export default async function handler(req, res) {
         ]
       }]
     });
+
+    if (message.stop_reason === 'refusal') {
+      return res.status(502).json({ error: 'Claude declined this request', category: message.stop_details?.category || null });
+    }
 
     const textBlock = message.content.find(b => b.type === 'text');
     const rawText = textBlock?.text || '';

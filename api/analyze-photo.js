@@ -13,7 +13,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const SUPABASE_URL = 'https://mfeebwaniooindqagwqt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Qd7TJXvaLerPAPayVJWxtg_hzqVJni7';
 const BUCKET = 'plant-photos';
-const MODEL = 'claude-sonnet-4-6';
+const MODEL = 'claude-sonnet-5-5';
 
 // JSON schema for the analysis — keeps Claude's output strictly typed.
 // `health` and `status_one_liner` drive the UI (colored badge + status text);
@@ -178,10 +178,14 @@ export default async function handler(req, res) {
 
     // 6. Call Claude with structured output
     const anthropic = new Anthropic();  // reads ANTHROPIC_API_KEY env var
-    const message = await anthropic.messages.create({
+    const message = await anthropic.beta.messages.create({
       model: MODEL,
-      max_tokens: 1024,
-      output_config: { format: { type: 'json_schema', schema: ANALYSIS_SCHEMA } },
+      // Sonnet 5.5 thinks by default and thinking counts toward max_tokens —
+      // leave headroom so the JSON/answer never gets cut off.
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: ANALYSIS_SCHEMA } },
       messages: [{
         role: 'user',
         content: [
@@ -220,6 +224,9 @@ export default async function handler(req, res) {
     });
 
     // 7. Extract and parse the JSON response
+    if (message.stop_reason === 'refusal') {
+      return res.status(502).json({ error: 'Claude declined this request', category: message.stop_details?.category || null });
+    }
     const textBlock = message.content.find(b => b.type === 'text');
     const rawText = textBlock?.text || '';
     let analysis;

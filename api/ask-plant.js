@@ -13,7 +13,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const SUPABASE_URL = 'https://mfeebwaniooindqagwqt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Qd7TJXvaLerPAPayVJWxtg_hzqVJni7';
 const BUCKET = 'plant-photos';
-const MODEL = 'claude-sonnet-4-6';
+const MODEL = 'claude-sonnet-5-5';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -142,12 +142,21 @@ export default async function handler(req, res) {
 
     // 7. Call Claude
     const anthropic = new Anthropic();
-    const message = await anthropic.messages.create({
+    const message = await anthropic.beta.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      // Sonnet 5.5 thinks by default and thinking counts toward max_tokens —
+      // leave headroom so the JSON/answer never gets cut off.
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low' },
       system: systemPrompt,
       messages,
     });
+
+    if (message.stop_reason === 'refusal') {
+      return res.status(502).json({ error: 'Claude declined this request', category: message.stop_details?.category || null });
+    }
 
     const textBlock = message.content.find(b => b.type === 'text');
     const answer = textBlock?.text || '';

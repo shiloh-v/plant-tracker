@@ -15,7 +15,7 @@
 //   PLANT_PASSPHRASE
 import Anthropic from '@anthropic-ai/sdk';
 
-const MODEL = 'claude-sonnet-4-6';
+const MODEL = 'claude-sonnet-5-5';
 
 // Vision calls on a batch of ~12 images plus the cached reference set can run
 // 20-40s — Vercel's default 10s cap would time out. Bump to 60s.
@@ -100,10 +100,14 @@ export default async function handler(req, res) {
     }
 
     const anthropic = new Anthropic();
-    const message = await anthropic.messages.create({
+    const message = await anthropic.beta.messages.create({
       model: MODEL,
-      max_tokens: 3500,
-      output_config: { format: { type: 'json_schema', schema: MATCH_SCHEMA } },
+      // Sonnet 5.5 thinks by default and thinking counts toward max_tokens —
+      // leave headroom so the JSON/answer never gets cut off.
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: MATCH_SCHEMA } },
       system: [{
         type: 'text',
         text:
@@ -118,6 +122,10 @@ export default async function handler(req, res) {
         content: [...refContent, ...cardContent]
       }]
     });
+
+    if (message.stop_reason === 'refusal') {
+      return res.status(502).json({ error: 'Claude declined this request', category: message.stop_details?.category || null });
+    }
 
     const textBlock = message.content.find(b => b.type === 'text');
     const rawText = textBlock?.text || '';

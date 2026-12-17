@@ -9,7 +9,7 @@ Live at: https://plant-tracker-fawn.vercel.app/
 - **Frontend:** vanilla HTML/CSS/JS (`index.html`), no build step
 - **Data:** Supabase Postgres (`plants`, `plant_overrides`, `care_events`) + Storage (`plant-photos` bucket)
 - **Hosting:** Vercel (auto-deploys on push to `main`)
-- **AI:** Claude Sonnet 4.6 via `@anthropic-ai/sdk`, called from Vercel serverless functions (`api/analyze-photo.js`, `api/identify-plant.js`, `api/verify-plant.js`, `api/ask-plant.js`)
+- **AI:** Claude Sonnet 5.5 (`claude-sonnet-5-5`, low effort) via `@anthropic-ai/sdk`, called from Vercel serverless functions (`api/analyze-photo.js`, `api/identify-plant.js`, `api/verify-plant.js`, `api/ask-plant.js`, `api/cluster-photos.js`, `api/match-photos.js`)
 - **Email:** Resend, called from `api/weekly-digest.js` on a Vercel cron
 - **PWA:** installable on iOS/Android home screen, offline shell via `service-worker.js`
 
@@ -75,7 +75,7 @@ To rotate the passphrase: update `PLANT_PASSPHRASE` in Vercel, update the litera
 
 ## Cost notes
 
-- Claude Sonnet 4.6 with vision: ~$0.013 per photo analyzed (input image ~1500 tokens, ~500 output tokens)
+- Claude Sonnet 5.5 with vision ($2 / $10 per million input / output tokens): roughly $0.01–0.015 per photo analyzed (input image ~2000 tokens, ~500 output tokens plus a little thinking at low effort). Re-check actual spend in the Anthropic Console after a few days of use.
 - Resend free tier: 100 emails/day, 3000/month — weekly digest = 4-5 emails/month
 - Supabase free tier covers all current usage
 - Vercel free tier (Hobby) covers all current usage including 1 cron job/project
