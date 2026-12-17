@@ -24,13 +24,19 @@ rules** section before making any writes.
 
 ## Access credentials
 
-These are safe to use in this chat. Both are already public (the key is
-embedded in the client; the passphrase gates RLS writes server-side).
+The Supabase URL and publishable key are public by design (they're
+embedded in the client), so they live here.
+
+The passphrase (`PLANT_KEY`) is **not** in this file — this repo is
+public, and the passphrase is the only thing gating writes. Shiloh
+provides it in the claude.ai project instructions. Wherever this doc
+says `<PLANT_KEY>`, substitute that value. If you don't have it, ask
+before attempting any write. Never echo it back into chat or commit it.
 
 ```
 SUPABASE_URL = https://mfeebwaniooindqagwqt.supabase.co
 SUPABASE_KEY = sb_publishable_Qd7TJXvaLerPAPayVJWxtg_hzqVJni7
-PLANT_KEY    = Botany
+PLANT_KEY    = <provided in project instructions>
 ```
 
 **Headers for every request:**
@@ -74,7 +80,7 @@ const r = await fetch(
     headers: {
       apikey: 'sb_publishable_Qd7TJXvaLerPAPayVJWxtg_hzqVJni7',
       Authorization: 'Bearer sb_publishable_Qd7TJXvaLerPAPayVJWxtg_hzqVJni7',
-      'x-plant-key': 'Botany',
+      'x-plant-key': '<PLANT_KEY>',
       'Content-Type': 'application/json',
       Prefer: 'return=representation',
     },
@@ -235,7 +241,7 @@ If the user wants a new location, just use the new string — no separate "locat
 
 ```javascript
 const K = 'sb_publishable_Qd7TJXvaLerPAPayVJWxtg_hzqVJni7';
-const PK = 'Botany';
+const PK = '<PLANT_KEY>';  // from project instructions
 const BASE = 'https://mfeebwaniooindqagwqt.supabase.co/rest/v1';
 
 // 1. Get next id + sort_order
