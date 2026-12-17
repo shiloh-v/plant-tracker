@@ -3231,6 +3231,12 @@ function ciDateLabel(it) {
   return `<div class="ci-date" title="${fromPhoto ? 'Date taken, from the photo' : 'From the file date (no date inside the photo)'}">📅 ${txt}${fromPhoto ? '' : '*'}</div>`;
 }
 
+// The container a plant would leave by moving to `loc` (null if none / same place)
+function ciLeavesContainer(p, loc) {
+  const c = p.container_id ? CONTAINERS.find(x => x.id === p.container_id) : null;
+  return c && c.loc !== loc ? c : null;
+}
+
 function ciUnitHtml(u) {
   const best = ciUnitBest(u);
   const r = best.result || {};
@@ -3260,7 +3266,7 @@ function ciUnitHtml(u) {
   const tp = !g && !skipped ? PLANTS.find(p => p.id === u.items[0].target) : null;
   const moveHtml = scopeLoc && tp && tp.loc !== scopeLoc ? `
     <label class="ci-move-row"><input type="checkbox" class="ci-move" data-pid="${tp.id}"${CI.noMove.has(tp.id) ? '' : ' checked'}>
-      📍 Move to ${escapeHtml(shortLocName(scopeLoc))} <span>(now in ${escapeHtml(shortLocName(tp.loc || '—'))})</span></label>` : '';
+      📍 Move to ${escapeHtml(shortLocName(scopeLoc))} <span>(now in ${escapeHtml(shortLocName(tp.loc || '—'))}${ciLeavesContainer(tp, scopeLoc) ? ', on ' + escapeHtml(ciLeavesContainer(tp, scopeLoc).label) + ' — takes it off' : ''})</span></label>` : '';
   return `
     <div class="ci-row${skipped ? ' skipped' : ''}" data-key="${u.key}">
       <div class="ci-thumbs${u.items.length > 1 ? ' multi' : ''}">${thumbs}</div>
@@ -3697,6 +3703,7 @@ async function ciSave() {
       const l = locationByName(scopeLoc);
       const patch = { loc: scopeLoc };
       if (l) patch.type = l.indoor ? 'indoor' : 'outdoor';
+      if (ciLeavesContainer(plantNow, scopeLoc)) patch.container_id = null;
       const mv = await withKey('move plant', () => sb.from('plants').update(patch).eq('id', plantId).select('id'), { expectRows: true });
       if (mv.error) ok[0].error = 'Photo saved, but the move failed: ' + mv.error.message;
       else { movedFrom = plantNow.loc; Object.assign(plantNow, patch); }
