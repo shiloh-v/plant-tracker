@@ -188,6 +188,10 @@
   .today-empty-emoji { font-size: 56px; margin-bottom: 10px; line-height: 1; }
   .today-empty-title { font-family: 'Fraunces', serif; font-size: 20px; font-weight: 700; color: var(--good-fg); margin-bottom: 6px; }
   .today-empty-sub { font-size: 13px; color: var(--text); }
+  .today-season-note { font-size: 12px; line-height: 1.45; background: var(--sky-bg); color: var(--sky-fg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 0 0 16px; }
+  .today-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .today-chip { font: inherit; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--cream); color: var(--text); cursor: pointer; }
+  .today-chip span { font-weight: 400; color: var(--muted); }
   .today-overflow { font-size: 12px; color: var(--muted); text-align: center; padding: 10px 0 0; font-style: italic; }
   textarea { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1.5px solid var(--green); font-size: 13px; outline: none; resize: vertical; font-family: inherit; background: white; }
 
@@ -1079,22 +1083,80 @@ function lastEffectiveEvent(plant, kind) {
 // about watering — watering Monday night + viewing Tuesday morning should
 // say "Yesterday," not "Today." Both the care-section label and the
 // history row now use the same math, so they always agree.
+// ── Seasons ──────────────────────────────────────────────────────────────
+// Winter rest runs Nov 15 – Mar 14. For plants marked "Cadence shifts
+// seasonally" (seasonal_care):
+//   • outdoor → watering and feeding pause entirely (dormant / done for the year)
+//   • indoor  → feeding pauses, watering stretches to 1.5× the cadence
+// Uncheck seasonal_care on a plant to keep it on its normal schedule.
+const WINTER_WATER_STRETCH = 1.5;
+function isWinterRest(d) {
+  d = d || new Date();
+  const m = d.getMonth(), day = d.getDate();
+  return m === 11 || m === 0 || m === 1 || (m === 10 && day >= 15) || (m === 2 && day < 15);
+}
+function winterRestEnds() {
+  const now = new Date();
+  const y = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
+  return new Date(y, 2, 15);
+}
+// subject = { type, seasonal_care } (a plant, or a container's stand-in)
+function isCarePaused(subject, kind) {
+  if (!subject.seasonal_care || !isWinterRest()) return false;
+  return subject.type === 'outdoor' || kind === 'feed';
+}
+function seasonalCadence(subject, kind, cadence) {
+  if (!cadence) return null;
+  if (kind === 'water' && subject.seasonal_care && subject.type !== 'outdoor' && isWinterRest()) {
+    return Math.round(cadence * WINTER_WATER_STRETCH);
+  }
+  return cadence;
+}
+// A plant whose last log is far older than its cadence was almost certainly
+// cared for without logging. "Stale" rows go to a catch-up bucket instead of
+// shouting "177d overdue" on Today.
+function isStaleLog(days, cadence) {
+  return days != null && cadence != null && days > Math.max(cadence * 3, 30);
+}
+// Shared math for plants and containers. Returns
+// { days, dueIn, lastDate, cadence, paused, stale }.
+function careStatusFrom(subject, kind, cadence, lastOccurredAt) {
+  const paused = !!cadence && isCarePaused(subject, kind);
+  const cad = paused ? null : seasonalCadence(subject, kind, cadence);
+  // No prior log → dueIn is null (not "overdue"), even if a cadence is set.
+  // Otherwise newly-added cadences spam the Attention tab until the user logs
+  // the first watering/feeding.
+  if (!lastOccurredAt) return { days: null, dueIn: null, lastDate: null, cadence: cad, paused, stale: false };
+  const lastDate = new Date(lastOccurredAt);
+  const lastDay = new Date(lastDate); lastDay.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.floor((today - lastDay) / 86400000);
+  const dueIn = cad ? cad - days : null;
+  return { days, dueIn, lastDate, cadence: cad, paused, stale: dueIn !== null && dueIn <= 0 && isStaleLog(days, cad) };
+}
+
 function careStatus(plant, kind, cadence) {
   // Plants in a container inherit watering from the container's group
   // events — if the herb planter was watered today, every herb counts as
   // watered today even if no per-plant event was logged.
   const last = lastEffectiveEvent(plant, kind);
-  // No prior log → dueIn is null (not "overdue"), even if a cadence is set.
-  // Otherwise newly-added cadences spam the Attention tab until the user logs
-  // the first watering/feeding.
-  if (!last) return { days: null, dueIn: null, lastDate: null };
-  const lastDate = new Date(last.occurred_at);
-  const lastDay = new Date(lastDate); lastDay.setHours(0, 0, 0, 0);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const days = Math.floor((today - lastDay) / 86400000);
-  const dueIn = cadence ? cadence - days : null;
-  return { days, dueIn, lastDate };
+  return careStatusFrom(plant, kind, cadence, last?.occurred_at);
 }
+
+// Containers take their season behaviour from their plants: outdoor if the
+// first plant is outdoor, seasonal only if every plant is seasonal.
+function containerCareStatus(c, kind) {
+  const cadence = kind === 'water' ? c.water_every_days : c.feed_every_days;
+  const kids = PLANTS.filter(p => p.container_id === c.id && isActive(p));
+  const subject = {
+    type: kids[0]?.type || 'indoor',
+    seasonal_care: kids.length > 0 && kids.every(k => k.seasonal_care),
+  };
+  const ev = cadence ? lastContainerEvent(c.id, kind) : null;
+  return careStatusFrom(subject, kind, cadence, ev?.occurred_at);
+}
+// Due now and not a stale log — what Today and the badges count.
+function isDueNow(st) { return st.dueIn !== null && st.dueIn <= 0 && !st.stale; }
 
 async function logCareEvent(plantId, kind, notes) {
   const row = { plant_id: plantId, kind, occurred_at: new Date().toISOString() };
@@ -1205,12 +1267,10 @@ function needsAttention(p) {
   const h = plantHealth(p);
   if (h === 'watch' || h === 'struggling' || h === 'critical') return true;
   if (p.water_every_days) {
-    const w = careStatus(p, 'water', p.water_every_days);
-    if (w.dueIn !== null && w.dueIn <= 0) return true;
+    if (isDueNow(careStatus(p, 'water', p.water_every_days))) return true;
   }
   if (p.feed_every_days) {
-    const f = careStatus(p, 'feed', p.feed_every_days);
-    if (f.dueIn !== null && f.dueIn <= 0) return true;
+    if (isDueNow(careStatus(p, 'feed', p.feed_every_days))) return true;
   }
   return false;
 }
@@ -1256,12 +1316,7 @@ function getFilteredContainers() {
       // Container shows on attention if any child plant needs attention OR
       // the container itself is overdue on water/feed
       const childNeeds = kids.some(needsAttention);
-      const waterOver = c.water_every_days && (() => {
-        const ev = lastContainerEvent(c.id, 'water');
-        if (!ev) return false;
-        const d = Math.floor((Date.now() - new Date(ev.occurred_at).getTime()) / 86400000);
-        return d >= c.water_every_days;
-      })();
+      const waterOver = isDueNow(containerCareStatus(c, 'water'));
       if (!childNeeds && !waterOver) return false;
     } else if (tab === 'indoor' || tab === 'outdoor') {
       if (ctype !== tab) return false;
@@ -1345,14 +1400,8 @@ function computeTodayTaskCount() {
   const active = PLANTS.filter(isActive);
   const plantsWithTasks = new Set();
   active.forEach(p => {
-    if (p.water_every_days) {
-      const s = careStatus(p, 'water', p.water_every_days);
-      if (s.dueIn !== null && s.dueIn <= 0) plantsWithTasks.add(p.id);
-    }
-    if (p.feed_every_days) {
-      const s = careStatus(p, 'feed', p.feed_every_days);
-      if (s.dueIn !== null && s.dueIn <= 0) plantsWithTasks.add(p.id);
-    }
+    if (p.water_every_days && isDueNow(careStatus(p, 'water', p.water_every_days))) plantsWithTasks.add(p.id);
+    if (p.feed_every_days && isDueNow(careStatus(p, 'feed', p.feed_every_days))) plantsWithTasks.add(p.id);
     const h = plantHealth(p);
     if (h === 'critical' || h === 'struggling') plantsWithTasks.add(p.id);
     if (unresolvedConcernsForPlant(p.id).length) plantsWithTasks.add(p.id);
@@ -1475,12 +1524,15 @@ function renderGrid() {
       : null;
     const kids = PLANTS.filter(p => p.container_id === c.id && isActive(p));
     const childCount = kids.length;
-    const lastWater = lastContainerEvent(c.id, 'water');
+    const wSt = containerCareStatus(c, 'water');
     const wDays = c.water_every_days;
     let dueLabel = '';
-    if (wDays && lastWater) {
-      const days = Math.floor((Date.now() - new Date(lastWater.occurred_at).getTime()) / 86400000);
-      const dueIn = wDays - days;
+    if (wDays && wSt.paused) {
+      dueLabel = `<div class="card-status" style="color:var(--muted)">❄️ Resting for winter</div>`;
+    } else if (wDays && wSt.stale) {
+      dueLabel = `<div class="card-status" style="color:var(--warn-fg)">🕰 Not logged in ${wSt.days}d</div>`;
+    } else if (wDays && wSt.lastDate) {
+      const dueIn = wSt.dueIn;
       dueLabel = dueIn <= 0
         ? `<div class="card-status" style="color:var(--danger-fg);font-weight:700">💧 ${dueIn === 0 ? 'Due today' : Math.abs(dueIn) + 'd overdue'}</div>`
         : (dueIn <= 2 ? `<div class="card-status" style="color:var(--warn-fg)">💧 Due in ${dueIn}d</div>` : '');
@@ -1544,41 +1596,38 @@ function renderToday() {
   // Container due — one row per container that's overdue on its own
   // cadence. Children of these containers are hidden from the per-plant
   // rows below so a 12-herb planter shows as ONE row, not 12.
-  const containerStatus = (c, kind) => {
-    const cad = kind === 'water' ? c.water_every_days : c.feed_every_days;
-    if (!cad) return { dueIn: null, lastDate: null };
-    const ev = lastContainerEvent(c.id, kind);
-    if (!ev) return { dueIn: null, lastDate: null };  // never logged → not surfaced
-    const evDay = new Date(ev.occurred_at); evDay.setHours(0,0,0,0);
-    const today = new Date(); today.setHours(0,0,0,0);
-    const days = Math.floor((today - evDay) / 86400000);
-    return { dueIn: cad - days, lastDate: evDay };
-  };
+  const containerStatus = containerCareStatus;
   const waterDueContainers = CONTAINERS
     .map(c => ({ c, kids: PLANTS.filter(p => p.container_id === c.id && isActive(p)), status: containerStatus(c, 'water') }))
-    .filter(x => x.status.dueIn !== null && x.status.dueIn <= 0 && x.kids.length > 0)
+    .filter(x => isDueNow(x.status) && x.kids.length > 0)
     .sort((a, b) => a.status.dueIn - b.status.dueIn);
   const feedDueContainers = CONTAINERS
     .map(c => ({ c, kids: PLANTS.filter(p => p.container_id === c.id && isActive(p)), status: containerStatus(c, 'feed') }))
-    .filter(x => x.status.dueIn !== null && x.status.dueIn <= 0 && x.kids.length > 0)
+    .filter(x => isDueNow(x.status) && x.kids.length > 0)
     .sort((a, b) => a.status.dueIn - b.status.dueIn);
   const containerIdsCoveredWater = new Set(waterDueContainers.map(x => x.c.id));
   const containerIdsCoveredFeed  = new Set(feedDueContainers.map(x => x.c.id));
 
   // Section buckets — exclude plants whose container is already shown
   // as a due-row above (the container row covers them with one tap).
-  const waterDue = active
+  const waterStatuses = active
     .filter(p => p.water_every_days)
     .filter(p => !(p.container_id && containerIdsCoveredWater.has(p.container_id)))
-    .map(p => ({ p, status: careStatus(p, 'water', p.water_every_days) }))
-    .filter(x => x.status.dueIn !== null && x.status.dueIn <= 0)
+    .map(p => ({ p, status: careStatus(p, 'water', p.water_every_days) }));
+  const waterDue = waterStatuses
+    .filter(x => isDueNow(x.status))
     .sort((a, b) => a.status.dueIn - b.status.dueIn);
+  // Last log far older than the cadence → probably watered without logging.
+  const catchUp = waterStatuses
+    .filter(x => x.status.stale)
+    .sort((a, b) => a.p.name.localeCompare(b.p.name));
+  const restingCount = active.filter(p => p.water_every_days && careStatus(p, 'water', p.water_every_days).paused).length;
 
   const feedDue = active
     .filter(p => p.feed_every_days)
     .filter(p => !(p.container_id && containerIdsCoveredFeed.has(p.container_id)))
     .map(p => ({ p, status: careStatus(p, 'feed', p.feed_every_days) }))
-    .filter(x => x.status.dueIn !== null && x.status.dueIn <= 0)
+    .filter(x => isDueNow(x.status))
     .sort((a, b) => a.status.dueIn - b.status.dueIn);
 
   const concernPlants = active
@@ -1663,6 +1712,10 @@ function renderToday() {
       ${tile('concern', '👀', 'Concerns',   concernPlants.length)}
       ${tile('crit',    '⚠',  'Critical',   struggling.length)}
     </div>`;
+  if (restingCount > 0) {
+    const ends = winterRestEnds().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    html += `<div class="today-season-note">❄️ <b>Winter rest:</b> ${restingCount} outdoor plant${restingCount === 1 ? '' : 's'} paused until ${ends}. Indoor plants marked “shifts seasonally” get watered less often and skip feeding. To keep one on its usual schedule, edit it and uncheck “Cadence shifts seasonally”.</div>`;
+  }
 
   // Container row — used for multi-plant homes. One tap waters/feeds the
   // whole thing. Tapping the body opens the container modal.
@@ -1712,6 +1765,19 @@ function renderToday() {
       feedDue.map(({ p, status }) =>
         row(p, logBtn(p.id, 'feed', 'Log'), dueMeta(status.dueIn))
       ).join('')
+    );
+  }
+
+  // 🕰 Catch up — plants whose last log is months old
+  if (catchUp.length) {
+    const chips = catchUp.map(({ p, status }) =>
+      `<button class="today-chip" data-plant="${p.id}" title="Last logged ${status.days}d ago">${escapeHtml(p.name)}${p.sub ? ' <span>' + escapeHtml(p.sub) + '</span>' : ''}</button>`
+    ).join('');
+    html += section(
+      '🕰 Haven’t logged in a while',
+      `Last watering log for these was ${Math.min(...catchUp.map(x => x.status.days))}+ days ago, so you've probably been watering without logging. Reset them to today, or tap one to check it first.`,
+      `<button id="today-catchup-all" class="today-bulk-btn">Watered — reset ${catchUp.length}</button>`,
+      `<div class="today-chips">${chips}</div>`
     );
   }
 
@@ -1780,7 +1846,7 @@ function renderToday() {
 
   // Empty state
   const totalTasks = waterDue.length + feedDue.length + concernPlants.length + struggling.length;
-  if (totalTasks === 0 && stalePhotos.length === 0 && seasonal.length === 0) {
+  if (totalTasks === 0 && catchUp.length === 0 && stalePhotos.length === 0 && seasonal.length === 0) {
     html += `
       <div class="today-empty">
         <div class="today-empty-emoji">🌿</div>
@@ -1868,6 +1934,9 @@ function renderToday() {
   };
   wireBulk('today-water-all', 'water', waterDue);
   wireBulk('today-feed-all', 'feed', feedDue);
+  wireBulk('today-catchup-all', 'water', catchUp);
+  grid.querySelectorAll('.today-chip').forEach(ch =>
+    ch.addEventListener('click', () => openModal(ch.dataset.plant)));
 }
 
 // ── Modal ───────────────────────────────────────────────────────────────────
@@ -2066,7 +2135,13 @@ function renderCareSection(id) {
             : st.days + ' days ago';
     }
     let due = '';
-    if (cadence) {
+    if (cadence && st.paused) {
+      due = '❄️ Resting for winter';
+      badge = 'background:var(--sky-bg);color:var(--sky-fg)';
+    } else if (cadence && st.stale) {
+      due = 'Not logged lately';
+      badge = 'background:var(--warn-bg);color:var(--warn-fg)';
+    } else if (cadence) {
       if (st.dueIn === null || st.dueIn === -Infinity) {
         due = 'Due now';
         badge = 'background:var(--danger-bg);color:var(--danger-fg)';
@@ -4745,14 +4820,18 @@ function renderContainerModal() {
   const cadenceRow = (kind, cadence, emoji, label) => {
     if (!cadence) return '';
     const ev = lastContainerEvent(c.id, kind);
+    const cst = containerCareStatus(c, kind);
     let line = 'No log yet', tone = 'background:var(--danger-bg);color:var(--danger-fg)';
     let due = 'Due now';
-    if (ev) {
+    if (cst.paused) {
+      if (ev) { const d = cst.days; line = d === 0 ? 'Today' : d === 1 ? 'Yesterday' : d + ' days ago'; }
+      due = '❄️ Resting for winter'; tone = 'background:var(--sky-bg);color:var(--sky-fg)';
+    } else if (ev) {
       const evDate = new Date(ev.occurred_at);
       const evDay = new Date(evDate); evDay.setHours(0, 0, 0, 0);
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const days = Math.floor((today - evDay) / 86400000);
-      const dueIn = cadence - days;
+      const dueIn = cst.dueIn ?? (cadence - days);
       line = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : days + ' days ago';
       if (dueIn < 0) { due = Math.abs(dueIn) + 'd overdue'; tone = 'background:var(--danger-bg);color:var(--danger-fg)'; }
       else if (dueIn === 0) { due = 'Due today'; tone = 'background:var(--warn-bg);color:var(--warn-fg)'; }
