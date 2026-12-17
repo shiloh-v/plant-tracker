@@ -396,6 +396,48 @@ await fetch(`${BASE}/plant_overrides?on_conflict=id`, {
 });
 ```
 
+### Photo check-in (the user sends a batch of plant photos)
+
+The app has a built-in check-in (📸 button in the header) that matches
+photos, saves them and writes a report. Prefer pointing the user there
+when they want the **photos themselves stored** — this chat can't reliably
+upload image bytes to Storage. When they'd rather do it here, use your own
+vision and write only the text findings:
+
+1. **Read the plants in scope** (`plants` + `plant_overrides`), e.g. every
+   active plant whose `loc` is in the site they mention (use the
+   `locations` table for site → names).
+2. **Match each photo** to a plant by leaf shape, variegation, pot and
+   surroundings. Show the user a table — photo #, your match, confidence,
+   what changed (repotted / moved / new growth / decline / pests) — and
+   **ask them to confirm anything you aren't sure about and anything that
+   looks new** before writing.
+3. **Write, per confirmed plant** — fetch the override first, then upsert
+   the merged row (see "Update sticky care_notes" above for the pattern):
+   - `health` — one of `thriving | healthy | establishing | watch | struggling | critical`
+   - `status` — one short sentence on how it looks now
+   - `notes` — append (never replace) a block in the app's format so the
+     app and future analyses pick it up:
+     ```
+     [Dec 17, 2026 AI analysis] Health: healthy. (Photo check-in via chat)
+     One-sentence status.
+     • repotted: now in a white ceramic pot
+     Action: <only if something needs doing>
+     ```
+   - If something needs doing, also insert a `care_events` row:
+     `{ plant_id, kind: 'inspect', occurred_at: now, notes: 'AI noticed: <issue and fix>' }`
+     — it shows under "Concerns" on the app's Today tab.
+4. **New plants:** add them with the "Add a new plant" recipe (after the
+   user confirms name and location).
+5. **Report** back in chat: headline, new & different, needs attention
+   (plant — issue → action), changes, doing well.
+
+The app's server endpoint `POST https://plant-tracker-fawn.vercel.app/api/checkin`
+(`x-plant-key` header; `mode: 'assess' | 'report'`, see `api/checkin.js`)
+does the same matching/report and works from anywhere that can reach it —
+untested from this chat's sandbox, so fall back to the steps above if the
+request is blocked.
+
 ### Get a snapshot of all active plants
 
 ```javascript
@@ -521,4 +563,4 @@ If you see a 200 + a plant id, you're set.
 
 ---
 
-Last updated: 2026-12-17 (post-migration 010 — managed locations + groups).
+Last updated: 2026-12-17 (post-migration 010 — managed locations + groups; photo check-in).

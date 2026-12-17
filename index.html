@@ -76,6 +76,35 @@
   .loc-row-name { font-weight: 700; font-size: 14px; }
   .loc-row-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .loc-site { font-family: 'Fraunces', serif; font-size: 13px; font-weight: 700; color: var(--green); margin: 14px 2px 6px; }
+  .ci-big-btn { display: block; width: 100%; padding: 14px; border-radius: 12px; border: none; background: var(--green); color: white; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; margin-top: 12px; }
+  .ci-big-btn[disabled] { opacity: .5; cursor: default; }
+  .ci-hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 8px; }
+  .ci-progress { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; margin: 18px 0 10px; }
+  .ci-progress div { height: 100%; background: var(--green); transition: width .3s; }
+  .ci-sec-h { font-size: 13px; font-weight: 700; margin: 14px 0 6px; cursor: pointer; }
+  .ci-row { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .ci-row.skipped { opacity: .55; }
+  .ci-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; flex-shrink: 0; cursor: zoom-in; background: var(--photo-bg); }
+  .ci-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ci-claude { font-size: 12px; line-height: 1.4; }
+  .ci-claude span { color: var(--muted); }
+  .ci-target { width: 100%; padding: 8px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--cream); color: var(--text); font: inherit; font-size: 13px; }
+  .ci-new { display: flex; gap: 6px; }
+  .ci-new .loc-input { flex: 1; min-width: 0; }
+  .ci-health { font-size: 12px; line-height: 1.4; }
+  .ci-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ci-chip { font-size: 11px; background: var(--soft); border-radius: 10px; padding: 3px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ci-concern { font-size: 12px; color: var(--danger-fg); background: var(--danger-bg); border-radius: 8px; padding: 6px 8px; line-height: 1.4; }
+  .ci-footer { display: flex; gap: 8px; align-items: center; margin-top: 14px; position: sticky; bottom: 0; background: var(--cream); padding-top: 8px; }
+  .ci-footer .ci-big-btn { margin-top: 0; }
+  .ci-report { font-size: 13px; line-height: 1.5; }
+  .ci-rep-meta { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .ci-rep-headline { font-family: 'Fraunces', serif; font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+  .ci-rep-sec { margin-top: 12px; }
+  .ci-rep-h { font-weight: 700; margin-bottom: 4px; }
+  .ci-rep-sec ul { margin: 0; padding-left: 18px; }
+  .ci-rep-sec li { margin-bottom: 4px; }
+  .ci-rep-act { color: var(--green); font-weight: 600; }
   .loc-btn { background: var(--soft); border: none; border-radius: 14px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--green); cursor: pointer; font-family: inherit; white-space: nowrap; }
   .loc-btn.primary { background: var(--green); color: white; }
   .loc-btn.danger { background: none; color: var(--danger-fg); text-decoration: underline; padding: 6px 4px; }
@@ -110,7 +139,7 @@
 
   /* ── Overlay + Modal ── */
   #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
-  #overlay.hidden, #form-overlay.hidden, #lightbox.hidden, #bulk-bar.hidden, #analysis-overlay.hidden, #move-photo-overlay.hidden, #stats-overlay.hidden, #ask-overlay.hidden, #verify-overlay.hidden, #pots-overlay.hidden, #container-overlay.hidden, #locations-overlay.hidden, #loc-picker-overlay.hidden { display: none !important; }
+  #overlay.hidden, #form-overlay.hidden, #lightbox.hidden, #bulk-bar.hidden, #analysis-overlay.hidden, #move-photo-overlay.hidden, #stats-overlay.hidden, #ask-overlay.hidden, #verify-overlay.hidden, #pots-overlay.hidden, #container-overlay.hidden, #locations-overlay.hidden, #checkin-overlay.hidden, #loc-picker-overlay.hidden { display: none !important; }
   .card.selected { outline: 3px solid var(--green); outline-offset: -1px; }
   .card .select-check { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.55); color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; z-index: 2; pointer-events: none; }
   .card.selected .select-check { background: var(--green); }
@@ -230,6 +259,7 @@
       <div style="display:flex;align-items:center;gap:8px">
         <button id="add-plant-btn" title="Add a new plant" style="background:var(--cream);color:var(--green);border:none;border-radius:16px;font-size:13px;font-weight:700;padding:4px 11px;cursor:pointer;font-family:inherit;white-space:nowrap">+ Add</button>
         <a id="bulk-upload-link" href="photo-upload.html" title="Bulk photo upload" style="background:rgba(255,255,255,.2);color:white;border-radius:16px;font-size:11px;font-weight:700;padding:4px 10px;font-family:inherit;white-space:nowrap;text-decoration:none">📷 Bulk</a>
+        <button id="checkin-btn" title="Photo check-in" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📸</button>
         <button id="places-btn" title="Manage locations" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📍</button>
         <button id="stats-btn" title="Garden stats" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📊</button>
         <button id="theme-btn" title="Toggle dark mode" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">🌙</button>
@@ -516,6 +546,19 @@
 </div>
 
 <!-- ── Locations modal: the managed list of places (migration 010) ── -->
+<div id="checkin-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:135;display:flex;align-items:center;justify-content:center;padding:14px">
+  <div style="background:var(--cream);border-radius:18px;padding:0 18px 18px;max-width:620px;width:100%;max-height:92vh;overflow-y:auto;font-family:inherit;box-shadow:0 12px 40px rgba(0,0,0,.4)">
+    <div style="position:sticky;top:0;background:var(--cream);padding-top:18px;padding-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border);margin-bottom:12px;z-index:1">
+      <div style="flex:1;min-width:0">
+        <div style="font-family:'Fraunces',serif;font-size:18px;font-weight:700;line-height:1.2">📸 Photo check-in</div>
+        <div id="checkin-subtitle" style="font-size:11px;color:var(--muted);margin-top:3px"></div>
+      </div>
+      <button id="checkin-close" style="background:var(--soft);border:none;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer;color:var(--muted);font-family:inherit;line-height:1;padding:0;flex-shrink:0">×</button>
+    </div>
+    <div id="checkin-body"></div>
+  </div>
+</div>
+
 <div id="locations-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:135;display:flex;align-items:center;justify-content:center;padding:14px">
   <div style="background:var(--cream);border-radius:18px;padding:0 18px 18px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;font-family:inherit;box-shadow:0 12px 40px rgba(0,0,0,.4)">
     <div style="position:sticky;top:0;background:var(--cream);padding-top:18px;padding-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border);margin-bottom:10px;z-index:1">
@@ -2952,6 +2995,514 @@ document.getElementById('export-btn').addEventListener('click', e => {
     document.addEventListener('click', off);
   }, 0);
 });
+
+// ── 📸 Photo check-in ───────────────────────────────────────────────────────
+// Pick a batch of photos → Claude matches each to a plant and notes how it
+// looks / what changed (/api/checkin mode 'assess') → the user confirms only
+// the uncertain ones and anything new → photos + health/status/notes are
+// saved → one report (/api/checkin mode 'report').
+const CI_BATCH = 8;            // photos per assess call
+const CI_PARALLEL = 2;         // assess calls in flight
+const CI_PHOTO_PX = 768;       // what Claude sees of each new photo
+const CI_REF_PX = 256;         // reference thumbnails
+let CI = null;                 // current check-in state
+let ciUid = 0;
+
+function ciScopeOptions() {
+  const opts = [{ value: 'all', label: 'Everywhere' }];
+  allSites().forEach(s => opts.push({ value: 'site:' + s, label: s + ' (all of it)' }));
+  allLocationNames().forEach(n => opts.push({ value: 'loc:' + n, label: n }));
+  return opts;
+}
+function ciScopeLabel(scope) {
+  if (scope === 'all') return 'all plants';
+  return scope.replace(/^(site|loc):/, '');
+}
+function ciPlantsInScope(scope) {
+  const active = PLANTS.filter(isActive);
+  if (scope === 'all') return active;
+  if (scope.startsWith('loc:')) return active.filter(p => p.loc === scope.slice(4));
+  const site = scope.slice(5);
+  const names = new Set(activeLocations().filter(l => (l.site || l.name) === site).map(l => l.name));
+  return active.filter(p => names.has(p.loc));
+}
+function ciDefaultNewLoc(scope) {
+  if (scope.startsWith('loc:')) return scope.slice(4);
+  if (scope.startsWith('site:')) {
+    const l = activeLocations().find(l => (l.site || l.name) === scope.slice(5));
+    if (l) return l.name;
+  }
+  return allLocationNames()[0] || '';
+}
+
+function ciImageFrom(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('image decode failed'));
+    img.src = src;
+  });
+}
+function ciThumb(img, maxPx, quality) {
+  let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const s = Math.min(1, maxPx / Math.max(w, h));
+  w = Math.round(w * s); h = Math.round(h * s);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', quality);
+}
+async function ciFileThumb(file) {
+  const url = URL.createObjectURL(file);
+  try { return ciThumb(await ciImageFrom(url), CI_PHOTO_PX, 0.72); }
+  finally { URL.revokeObjectURL(url); }
+}
+async function ciRefThumb(plantId) {
+  const url = photoURLs[plantId];
+  if (!url) return null;
+  try { return ciThumb(await ciImageFrom(url), CI_REF_PX, 0.6); }
+  catch (e) { return null; }
+}
+
+async function ciPost(body) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!plantKey && !(await promptPassphrase('Enter your passphrase to run the check-in.'))) throw new Error('Passphrase needed');
+    const resp = await fetch('/api/checkin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-plant-key': plantKey },
+      body: JSON.stringify(body),
+    });
+    if (resp.status === 401) {
+      if (!(await promptPassphrase('Server rejected the passphrase. Enter it again.'))) throw new Error('Passphrase needed');
+      continue;
+    }
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok) return data;
+    if (resp.status >= 500 && attempt < 2) { await new Promise(r => setTimeout(r, 1500)); continue; }
+    throw new Error((data.error || 'HTTP ' + resp.status) + (data.message ? ': ' + data.message : ''));
+  }
+  throw new Error('Check-in request failed');
+}
+function ciAddUsage(u) {
+  if (!u || !CI) return;
+  const t = CI.usage;
+  t.in += (u.input_tokens || 0); t.out += (u.output_tokens || 0);
+  t.cacheW += (u.cache_creation_input_tokens || 0); t.cacheR += (u.cache_read_input_tokens || 0);
+}
+function ciCostUSD() {
+  // Sonnet 5.5: $2 in / $10 out per MTok; cache write 1.25×, cache read $0.10
+  const t = CI.usage;
+  return (t.in * 2 + t.out * 10 + t.cacheW * 2.5 + t.cacheR * 0.1) / 1e6;
+}
+
+function openCheckin() {
+  if (!CI || CI.phase === 'done') {
+    CI = { phase: 'pick', scope: CI?.scope || 'all', items: [], usage: { in: 0, out: 0, cacheW: 0, cacheR: 0 }, report: null, error: null };
+  }
+  document.getElementById('checkin-overlay').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  renderCheckin();
+}
+function closeCheckin() {
+  if (CI && (CI.phase === 'working' || CI.phase === 'saving')) {
+    if (!confirm('The check-in is still running. Close anyway? (It keeps going in the background.)')) return;
+  }
+  document.getElementById('checkin-overlay').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function ciHealthBadge(h) {
+  if (!h) return '';
+  const m = healthMeta(h);
+  return `<span class="health-badge" style="color:${m.color};background:${m.bg}">${m.emoji ? m.emoji + ' ' : ''}${m.label}</span>`;
+}
+const CI_CHANGE_ICON = { repotted: '🪴', moved: '📍', new_growth: '🌱', flowering: '🌸', fruiting: '🍓', decline: '📉', pests: '🐛', pruned: '✂️', other: '•' };
+
+function ciNeedsReview(it) {
+  const r = it.result;
+  if (!r) return true;
+  return r.kind !== 'existing' || r.confidence !== 'high' || !r.plantId;
+}
+
+function ciTargetSelect(it) {
+  const inScope = new Set(CI.scopePlants.map(p => p.id));
+  const label = p => `${p.name}${p.sub ? ' (' + p.sub + ')' : ''} — ${shortLocName(p.loc)}`;
+  const opt = p => `<option value="${p.id}"${it.target === p.id ? ' selected' : ''}>${escapeHtml(label(p))}</option>`;
+  const scoped = CI.scopePlants.slice().sort((a, b) => a.name.localeCompare(b.name));
+  const others = PLANTS.filter(p => isActive(p) && !inScope.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  return `<select class="ci-target" data-uid="${it.uid}">
+    <option value="__skip"${it.target === '__skip' ? ' selected' : ''}>— Skip this photo —</option>
+    <option value="__new"${it.target === '__new' ? ' selected' : ''}>➕ New plant</option>
+    <optgroup label="${escapeHtml(ciScopeLabel(CI.scope))}">${scoped.map(opt).join('')}</optgroup>
+    ${others.length ? `<optgroup label="Elsewhere">${others.map(opt).join('')}</optgroup>` : ''}
+  </select>`;
+}
+
+function ciRowHtml(it) {
+  const r = it.result || {};
+  const conf = r.kind === 'new_plant' ? '🆕 Looks new'
+    : r.kind === 'not_a_plant' ? '🚫 Not a plant'
+    : !r.plantId ? '❓ No match' : ({ high: '✓ Sure', medium: '🤔 Probably', low: '❓ Guess' }[r.confidence] || '');
+  const changes = (r.changes || []).map(c =>
+    `<span class="ci-chip" title="${escapeHtml(c.detail)}">${CI_CHANGE_ICON[c.kind] || '•'} ${escapeHtml(c.detail)}</span>`).join('');
+  const newFields = it.target === '__new' ? `
+    <div class="ci-new">
+      <input class="ci-new-name loc-input" data-uid="${it.uid}" value="${escapeHtml(it.newName || '')}" placeholder="Name">
+      <select class="ci-new-loc loc-input" data-uid="${it.uid}">${allLocationNames().map(n =>
+        `<option${n === it.newLoc ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
+    </div>` : '';
+  return `
+    <div class="ci-row${it.target === '__skip' ? ' skipped' : ''}" data-uid="${it.uid}">
+      <img src="${it.thumb}" alt="" class="ci-thumb" data-uid="${it.uid}">
+      <div class="ci-body">
+        <div class="ci-claude"><b>${conf}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
+        ${ciTargetSelect(it)}
+        ${newFields}
+        ${r.health ? `<div class="ci-health">${ciHealthBadge(r.health)} ${escapeHtml(r.status_one_liner || '')}</div>` : ''}
+        ${changes ? `<div class="ci-chips">${changes}</div>` : ''}
+        ${r.concern ? `<div class="ci-concern">⚠ ${escapeHtml(r.concern)}</div>` : ''}
+        ${it.error ? `<div class="ci-concern">✗ ${escapeHtml(it.error)}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+function ciReportHtml(rep, meta) {
+  const list = (title, arr) => arr && arr.length
+    ? `<div class="ci-rep-sec"><div class="ci-rep-h">${title}</div><ul>${arr.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : '';
+  const att = rep.needs_attention?.length
+    ? `<div class="ci-rep-sec"><div class="ci-rep-h">⚠ Needs attention</div><ul>${rep.needs_attention.map(a =>
+        `<li><b>${escapeHtml(a.plant)}</b> — ${escapeHtml(a.issue)} <span class="ci-rep-act">→ ${escapeHtml(a.action)}</span></li>`).join('')}</ul></div>` : '';
+  return `
+    <div class="ci-report">
+      <div class="ci-rep-meta">${escapeHtml(meta)}</div>
+      <div class="ci-rep-headline">${escapeHtml(rep.headline || '')}</div>
+      ${list('🆕 New & different', rep.new_things)}
+      ${att}
+      ${list('📈 Changes', rep.changes)}
+      ${list('🌿 Doing well', rep.doing_well)}
+      ${list('📷 Not photographed this time', rep.not_photographed)}
+    </div>`;
+}
+function ciReportText(rep, meta) {
+  const out = [meta, '', rep.headline || ''];
+  const sec = (t, arr) => { if (arr && arr.length) { out.push('', t); arr.forEach(x => out.push('• ' + x)); } };
+  sec('New & different', rep.new_things);
+  if (rep.needs_attention?.length) { out.push('', 'Needs attention'); rep.needs_attention.forEach(a => out.push(`• ${a.plant} — ${a.issue} → ${a.action}`)); }
+  sec('Changes', rep.changes);
+  sec('Doing well', rep.doing_well);
+  sec('Not photographed this time', rep.not_photographed);
+  return out.join('\n');
+}
+
+function renderCheckin() {
+  const body = document.getElementById('checkin-body');
+  const sub = document.getElementById('checkin-subtitle');
+  const s = CI;
+  if (s.phase === 'pick') {
+    sub.textContent = 'Pick photos — Claude matches them to your plants and tells you what changed.';
+    const last = JSON.parse(localStorage.getItem('lastCheckinReport') || 'null');
+    body.innerHTML = `
+      <label class="field-label" for="ci-scope">Where are these photos from?</label>
+      <select id="ci-scope" class="loc-input" style="width:100%;margin-bottom:6px">${ciScopeOptions().map(o =>
+        `<option value="${escapeHtml(o.value)}"${o.value === s.scope ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>
+      <div class="ci-hint">Narrowing this makes matching faster and more accurate. Photos of plants from elsewhere still work.</div>
+      <input type="file" id="ci-files" accept="image/*" multiple style="display:none">
+      <button id="ci-pick" class="ci-big-btn">📷 Choose photos</button>
+      ${s.error ? `<div class="ci-concern" style="margin-top:10px">✗ ${escapeHtml(s.error)}</div>` : ''}
+      ${last ? `<button id="ci-last" class="loc-btn" style="margin-top:14px">📄 Last report · ${escapeHtml(new Date(last.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</button>` : ''}`;
+    document.getElementById('ci-scope').onchange = e => { s.scope = e.target.value; };
+    document.getElementById('ci-pick').onclick = () => document.getElementById('ci-files').click();
+    document.getElementById('ci-files').onchange = e => { if (e.target.files.length) ciStart([...e.target.files]); };
+    const lastBtn = document.getElementById('ci-last');
+    if (lastBtn) lastBtn.onclick = () => { s.phase = 'report'; s.report = last.report; s.reportMeta = last.meta; s.fromHistory = true; renderCheckin(); };
+    return;
+  }
+  if (s.phase === 'working' || s.phase === 'saving') {
+    sub.textContent = s.progressTitle || '';
+    const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+    body.innerHTML = `
+      <div class="ci-progress"><div style="width:${pct}%"></div></div>
+      <div class="ci-hint" style="text-align:center">${escapeHtml(s.progressText || '')}</div>`;
+    return;
+  }
+  if (s.phase === 'review') {
+    const review = s.items.filter(ciNeedsReview);
+    const sure = s.items.filter(it => !ciNeedsReview(it));
+    const saving = s.items.filter(it => it.target !== '__skip').length;
+    sub.textContent = `${s.items.length} photo${s.items.length === 1 ? '' : 's'} · ${sure.length} matched for sure${review.length ? ' · ' + review.length + ' to check' : ''}`;
+    body.innerHTML = `
+      ${review.length ? `<div class="ci-sec-h">👀 Check these (${review.length})</div><div class="ci-hint">Claude wasn't sure, or thinks it's something new. Pick the right plant, ➕ New plant, or skip.</div>${review.map(ciRowHtml).join('')}` : ''}
+      ${sure.length ? `<details class="ci-sure"${review.length ? '' : ' open'}><summary class="ci-sec-h">✓ Matched (${sure.length}) — tap to look over</summary>${sure.map(ciRowHtml).join('')}</details>` : ''}
+      <div class="ci-footer">
+        <button id="ci-cancel" class="loc-btn">Discard</button>
+        <button id="ci-save" class="ci-big-btn" style="flex:1"${saving ? '' : ' disabled'}>Save ${saving} & get report</button>
+      </div>
+      <div class="ci-hint" style="text-align:center;margin-top:6px">Matching cost ≈ $${ciCostUSD().toFixed(2)}</div>`;
+    body.querySelectorAll('.ci-target').forEach(sel => sel.onchange = () => {
+      const it = s.items.find(x => x.uid === +sel.dataset.uid);
+      it.target = sel.value;
+      if (it.target === '__new' && !it.newName) it.newName = it.result?.species_guess || '';
+      if (it.target === '__new' && !it.newLoc) it.newLoc = ciDefaultNewLoc(s.scope);
+      const row = body.querySelector(`.ci-row[data-uid="${it.uid}"]`);
+      row.outerHTML = ciRowHtml(it);
+      renderCheckinBindRows();
+      document.getElementById('ci-save').textContent = `Save ${s.items.filter(x => x.target !== '__skip').length} & get report`;
+    });
+    renderCheckinBindRows();
+    document.getElementById('ci-cancel').onclick = () => {
+      if (!confirm('Discard this check-in? Nothing has been saved yet.')) return;
+      CI = null; closeCheckin();
+    };
+    document.getElementById('ci-save').onclick = ciSave;
+    return;
+  }
+  if (s.phase === 'report' || s.phase === 'done') {
+    sub.textContent = s.fromHistory ? 'Last check-in report' : 'Check-in saved';
+    const errs = s.items.filter(it => it.error);
+    body.innerHTML = (s.report ? ciReportHtml(s.report, s.reportMeta || '') : `<div class="ci-hint">Saved. ${escapeHtml(s.reportError || '')}</div>`) +
+      (errs.length ? `<div class="ci-concern" style="margin-top:10px">✗ ${errs.length} photo${errs.length === 1 ? '' : 's'} didn't save: ${escapeHtml(errs[0].error)}</div>` : '') + `
+      <div class="ci-footer">
+        ${s.report ? '<button id="ci-copy" class="loc-btn">Copy report</button>' : ''}
+        <button id="ci-new" class="ci-big-btn" style="flex:1">New check-in</button>
+      </div>`;
+    const copy = document.getElementById('ci-copy');
+    if (copy) copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(ciReportText(s.report, s.reportMeta || '')); showToast('Report copied'); }
+      catch (e) { showToast('Couldn’t copy'); }
+    };
+    document.getElementById('ci-new').onclick = () => { CI = null; openCheckin(); };
+    s.phase = 'done';
+  }
+}
+function renderCheckinBindRows() {
+  const body = document.getElementById('checkin-body');
+  body.querySelectorAll('.ci-new-name').forEach(inp => inp.oninput = () => { CI.items.find(x => x.uid === +inp.dataset.uid).newName = inp.value; });
+  body.querySelectorAll('.ci-new-loc').forEach(sel => sel.onchange = () => { CI.items.find(x => x.uid === +sel.dataset.uid).newLoc = sel.value; });
+  body.querySelectorAll('.ci-thumb').forEach(img => img.onclick = () => {
+    const it = CI.items.find(x => x.uid === +img.dataset.uid);
+    window.open(it.thumb, '_blank');
+  });
+}
+
+async function ciStart(files) {
+  const s = CI;
+  s.error = null;
+  s.phase = 'working';
+  s.progressTitle = 'Reading photos…';
+  s.done = 0; s.total = files.length;
+  renderCheckin();
+
+  // 1. Thumbnails of the new photos (skip exact duplicates)
+  const seen = new Set();
+  for (const file of files) {
+    const key = file.name + ':' + file.size + ':' + file.lastModified;
+    s.done++;
+    s.progressText = `Preparing ${s.done} of ${files.length}`;
+    renderCheckin();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      s.items.push({ uid: ++ciUid, file, thumb: await ciFileThumb(file), result: null, target: '__skip' });
+    } catch (e) {
+      console.warn('[checkin] skipped unreadable photo', file.name, e);
+    }
+  }
+  if (!s.items.length) { s.phase = 'pick'; s.error = 'None of those photos could be read.'; return renderCheckin(); }
+
+  // 2. Reference set: plants in scope, with their latest photo as a thumbnail
+  s.scopePlants = ciPlantsInScope(s.scope);
+  if (!s.scopePlants.length) s.scopePlants = PLANTS.filter(isActive);
+  s.progressTitle = 'Gathering your plants’ photos…';
+  s.done = 0; s.total = s.scopePlants.length;
+  const containerName = id => CONTAINERS.find(c => c.id === id)?.label || '';
+  const refs = [];
+  await Promise.all(s.scopePlants.map(async p => {
+    const ov = overrides[p.id] || {};
+    refs.push({
+      id: p.id, name: p.name, sub: p.sub || '', loc: p.loc, pot: p.pot || '',
+      container: p.container_id ? containerName(p.container_id) : '',
+      health: ov.health || '', status: ov.status || p.status || '',
+      dataUrl: await ciRefThumb(p.id),
+    });
+    s.done++;
+    s.progressText = `${s.done} of ${s.total} plants`;
+    renderCheckin();
+  }));
+  // Stable order so the cached reference prefix is identical across batches
+  refs.sort((a, b) => a.id.localeCompare(b.id));
+
+  // 3. Assess in batches
+  s.progressTitle = 'Claude is looking at your photos…';
+  s.done = 0; s.total = s.items.length;
+  s.progressText = `0 of ${s.total} photos`;
+  renderCheckin();
+  const batches = [];
+  for (let i = 0; i < s.items.length; i += CI_BATCH) batches.push(s.items.slice(i, i + CI_BATCH));
+  let next = 0, failed = null;
+  const worker = async () => {
+    while (next < batches.length && !failed) {
+      const batch = batches[next++];
+      try {
+        const data = await ciPost({
+          mode: 'assess', scopeLabel: ciScopeLabel(s.scope), references: refs,
+          photos: batch.map(it => ({ uid: it.uid, dataUrl: it.thumb })),
+        });
+        ciAddUsage(data.usage);
+        for (const r of data.photos || []) {
+          const it = batch.find(x => x.uid === r.uid);
+          if (!it) continue;
+          if (r.plantId && !PLANTS.some(p => p.id === r.plantId)) { r.plantId = null; r.confidence = 'none'; }
+          it.result = r;
+        }
+      } catch (e) {
+        failed = e;
+      }
+      s.done += batch.length;
+      s.progressText = `${Math.min(s.done, s.total)} of ${s.total} photos`;
+      renderCheckin();
+    }
+  };
+  await Promise.all(Array.from({ length: CI_PARALLEL }, worker));
+  if (failed && !s.items.some(it => it.result)) {
+    s.items = []; s.phase = 'pick'; s.error = failed.message;
+    return renderCheckin();
+  }
+  // Default decisions
+  for (const it of s.items) {
+    const r = it.result;
+    if (!r) { it.target = '__skip'; it.error = 'Claude didn’t return a result for this one — pick the plant or skip.'; continue; }
+    if (r.kind === 'not_a_plant') it.target = '__skip';
+    else if (r.kind === 'new_plant' || !r.plantId) {
+      it.target = r.kind === 'new_plant' ? '__new' : '__skip';
+      it.newName = r.species_guess || '';
+      it.newLoc = ciDefaultNewLoc(s.scope);
+    } else it.target = r.plantId;
+  }
+  s.phase = 'review';
+  renderCheckin();
+}
+
+async function ciSave() {
+  const s = CI;
+  const todo = s.items.filter(it => it.target !== '__skip');
+  for (const it of todo) {
+    if (it.target === '__new' && !(it.newName || '').trim()) { alert('Give each new plant a name (or skip it).'); return; }
+  }
+  if (!plantKey && !(await promptPassphrase('Enter your passphrase to save the check-in.'))) return;
+  s.phase = 'saving';
+  s.progressTitle = 'Saving…';
+  s.done = 0; s.total = todo.length;
+  renderCheckin();
+  const priorOv = id => overrides[id] || {};
+
+  // 1. Create new plants (one per photo marked new)
+  for (const it of todo.filter(x => x.target === '__new')) {
+    const loc = it.newLoc || ciDefaultNewLoc(s.scope);
+    const indoor = locationByName(loc)?.indoor ?? true;
+    const type = indoor ? 'indoor' : 'outdoor';
+    const id = nextId(type);
+    const row = { id, name: it.newName.trim(), sci: null, type, loc, toxic: false, archived_at: null,
+      sort_order: PLANTS.length, created_at: new Date().toISOString(),
+      status: it.result?.status_one_liner || null };
+    const res = await withKey('add plant', () => sb.from('plants').insert(row).select(), { expectRows: true });
+    if (res.error) { it.error = 'Couldn’t add plant: ' + res.error.message; it.target = '__skip'; continue; }
+    PLANTS.push(res.data[0]);
+    it.target = id;
+    it.isNew = true;
+  }
+
+  // 2. Upload photos, grouped per plant
+  const byPlant = {};
+  for (const it of todo.filter(x => x.target !== '__skip')) (byPlant[it.target] = byPlant[it.target] || []).push(it);
+  const saved = [];
+  for (const [plantId, its] of Object.entries(byPlant)) {
+    const names = new Set();
+    let maxTs = 0;
+    for (const it of its) {
+      s.progressText = `Uploading ${s.done + 1} of ${s.total}`;
+      renderCheckin();
+      const d = await extractPhotoDate(it.file).catch(() => ({ ts: null }));
+      const ts = d.ts || (Date.now() + s.done);
+      const r = await uploadOneFile(plantId, it.file, ts, names);
+      s.done++;
+      if (r.error) { it.error = r.error.message || 'Upload failed'; continue; }
+      (photoHistory[plantId] = photoHistory[plantId] || []).push({ url: r.url, ts: r.ts, label: r.label, filename: r.filename });
+      photoHistory[plantId].sort((a, b) => b.ts - a.ts);
+      photoURLs[plantId] = photoHistory[plantId][0].url;
+      maxTs = Math.max(maxTs, ts);
+      it.saved = true;
+    }
+    const ok = its.filter(it => it.saved);
+    if (!ok.length) continue;
+
+    // 3. Health / status / notes from Claude's read of this plant. When one
+    //    plant got several photos, use the one Claude was surest about.
+    const rank = { high: 0, medium: 1, low: 2, none: 3 };
+    const best = ok.filter(it => it.result).sort((a, b) => (rank[a.result.confidence] ?? 9) - (rank[b.result.confidence] ?? 9))[0];
+    const prior = priorOv(plantId);
+    const plant = PLANTS.find(p => p.id === plantId);
+    const row = { ...prior, id: plantId, photo_ts: Math.max(prior.photo_ts || 0, maxTs), updated_at: new Date().toISOString() };
+    if (best) {
+      const r = best.result;
+      const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const lines = [`[${today} AI analysis] Health: ${r.health}. (Photo check-in)`];
+      if (r.status_one_liner) lines.push(r.status_one_liner);
+      (r.changes || []).forEach(c => lines.push(`• ${c.kind.replace('_', ' ')}: ${c.detail}`));
+      if (r.concern) lines.push('Action: ' + r.concern);
+      if (best.target !== r.plantId && r.plantId) lines.push(`(Claude first matched this photo to ${r.plantId}; corrected by hand.)`);
+      const priorStatus = (prior.status || '').trim();
+      const archive = priorStatus && priorStatus !== r.status_one_liner ? `[${today}] Status before AI rewrite: ${priorStatus}\n` : '';
+      row.health = r.health;
+      if (r.status_one_liner) row.status = r.status_one_liner;
+      row.notes = (prior.notes ? prior.notes + '\n\n' : '') + archive + lines.join('\n');
+    }
+    const res = await withKey('save check-in', () => sb.from('plant_overrides').upsert(row).select(), { expectRows: true });
+    if (res.error) { ok.forEach(it => it.error = 'Photo saved, notes didn’t: ' + res.error.message); }
+    else overrides[plantId] = res.data?.[0] || row;
+    if (best?.result?.concern) {
+      await withKey('log concern', () => sb.from('care_events').insert({
+        plant_id: plantId, kind: 'inspect', occurred_at: new Date().toISOString(), notes: 'AI noticed: ' + best.result.concern,
+      }).select(), { expectRows: true });
+    }
+    if (best) saved.push({
+      name: plant?.name || plantId, sub: plant?.sub || '', loc: plant?.loc || '', isNew: !!best.isNew,
+      species_guess: best.result.species_guess, health: best.result.health, status_one_liner: best.result.status_one_liner,
+      changes: best.result.changes, concern: best.result.concern,
+      priorHealth: best.isNew ? '' : (prior.health || ''), priorStatus: best.isNew ? '' : (prior.status || ''),
+    });
+  }
+
+  // 4. Report
+  s.progressTitle = 'Writing your report…';
+  s.progressText = '';
+  renderCheckin();
+  const photographed = new Set(Object.keys(byPlant));
+  const notPhotographed = (s.scopePlants || []).filter(p => !photographed.has(p.id) && !p.container_id).map(p => p.name + (p.sub ? ' (' + p.sub + ')' : ''));
+  const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  s.reportMeta = `${dateStr} · ${ciScopeLabel(s.scope)} · ${s.items.filter(it => it.saved).length} photos`;
+  if (saved.length) {
+    try {
+      const data = await ciPost({
+        mode: 'report', scopeLabel: ciScopeLabel(s.scope), results: saved, notPhotographed,
+        season: isWinterRest() ? 'winter — outdoor plants are dormant, indoor plants grow slowly' : '',
+      });
+      ciAddUsage(data.usage);
+      s.report = data.report;
+      s.reportMeta += ` · ≈ $${ciCostUSD().toFixed(2)}`;
+      localStorage.setItem('lastCheckinReport', JSON.stringify({ at: Date.now(), meta: s.reportMeta, report: s.report }));
+    } catch (e) {
+      s.reportError = 'The report couldn’t be written (' + e.message + '), but everything above was saved.';
+    }
+  }
+  s.phase = 'report';
+  renderCheckin();
+  loadData();
+}
+
+document.getElementById('checkin-btn').addEventListener('click', openCheckin);
+document.getElementById('checkin-close').addEventListener('click', closeCheckin);
+
 
 // ── Add / Edit / Archive plant ──────────────────────────────────────────────
 // Suggests next id like 'i38' / 'o72' based on existing plants of that type.
