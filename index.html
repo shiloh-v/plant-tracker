@@ -84,7 +84,14 @@
   .ci-sec-h { font-size: 13px; font-weight: 700; margin: 14px 0 6px; cursor: pointer; }
   .ci-row { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
   .ci-row.skipped { opacity: .55; }
-  .ci-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; flex-shrink: 0; cursor: zoom-in; background: var(--photo-bg); }
+  .ci-thumbs { flex-shrink: 0; width: 84px; display: flex; flex-direction: column; gap: 6px; }
+  .ci-thumbs.multi { width: 132px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+  .ci-thumbs.multi .ci-thumb { width: 63px; height: 63px; }
+  .ci-thumb-wrap { position: relative; }
+  .ci-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; cursor: zoom-in; background: var(--photo-bg); }
+  .ci-split { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(0,0,0,.6); color: white; font-size: 11px; line-height: 20px; padding: 0; cursor: pointer; }
+  .ci-note { width: 100%; box-sizing: border-box; font-size: 13px; }
+  .ci-rep-sec li .ci-ask { margin-top: 4px; }
   .ci-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .ci-claude { font-size: 12px; line-height: 1.4; }
   .ci-claude span { color: var(--muted); }
@@ -3125,44 +3132,90 @@ function ciNeedsReview(it) {
   return r.kind !== 'existing' || r.confidence !== 'high' || !r.plantId;
 }
 
-function ciTargetSelect(it) {
+// Review is built from "units": one per new plant (all of its photos
+// together) and one per other photo. A unit's target is a plant id,
+// '__skip', or 'new:<gid>' (a new plant described in CI.groups[gid]).
+let ciGid = 0;
+function ciNewGroup(name, loc) {
+  const gid = 'g' + (++ciGid);
+  CI.groups[gid] = { name: name || '', loc: loc || ciDefaultNewLoc(CI.scope), note: '' };
+  return gid;
+}
+function ciUnits() {
+  const units = [], byGid = {};
+  for (const it of CI.items) {
+    if (it.target.startsWith('new:')) {
+      const gid = it.target.slice(4);
+      if (!byGid[gid]) { byGid[gid] = { key: 'g:' + gid, gid, items: [] }; units.push(byGid[gid]); }
+      byGid[gid].items.push(it);
+    } else units.push({ key: 'u:' + it.uid, items: [it] });
+  }
+  return units;
+}
+function ciUnitNeedsReview(u) { return !!u.gid || u.items.some(ciNeedsReview); }
+function ciUnitBest(u) {
+  const rank = { high: 0, medium: 1, low: 2, none: 3 };
+  return u.items.filter(it => it.result).sort((a, b) => (rank[a.result.confidence] ?? 9) - (rank[b.result.confidence] ?? 9))[0] || u.items[0];
+}
+
+function ciTargetSelect(u) {
+  const target = u.items[0].target;
   const inScope = new Set(CI.scopePlants.map(p => p.id));
   const label = p => `${p.name}${p.sub ? ' (' + p.sub + ')' : ''} — ${shortLocName(p.loc)}`;
-  const opt = p => `<option value="${p.id}"${it.target === p.id ? ' selected' : ''}>${escapeHtml(label(p))}</option>`;
+  const opt = p => `<option value="${p.id}"${target === p.id ? ' selected' : ''}>${escapeHtml(label(p))}</option>`;
   const scoped = CI.scopePlants.slice().sort((a, b) => a.name.localeCompare(b.name));
   const others = PLANTS.filter(p => isActive(p) && !inScope.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
-  return `<select class="ci-target" data-uid="${it.uid}">
-    <option value="__skip"${it.target === '__skip' ? ' selected' : ''}>— Skip this photo —</option>
-    <option value="__new"${it.target === '__new' ? ' selected' : ''}>➕ New plant</option>
+  const groupCounts = {};
+  CI.items.forEach(it => { if (it.target.startsWith('new:')) groupCounts[it.target] = (groupCounts[it.target] || 0) + 1; });
+  const newOpts = Object.keys(groupCounts).map(t => {
+    const g = CI.groups[t.slice(4)];
+    const mine = t === target;
+    return `<option value="${t}"${mine ? ' selected' : ''}>${mine ? '➕ New plant' : '🆕 Same as new: ' + escapeHtml(g.name || 'unnamed') + ' (' + groupCounts[t] + ')'}</option>`;
+  }).join('');
+  return `<select class="ci-target" data-key="${u.key}">
+    <option value="__skip"${target === '__skip' ? ' selected' : ''}>— Skip ${u.items.length > 1 ? 'these photos' : 'this photo'} —</option>
+    ${target.startsWith('new:') ? '' : '<option value="__new">➕ New plant</option>'}
+    ${newOpts}
     <optgroup label="${escapeHtml(ciScopeLabel(CI.scope))}">${scoped.map(opt).join('')}</optgroup>
     ${others.length ? `<optgroup label="Elsewhere">${others.map(opt).join('')}</optgroup>` : ''}
   </select>`;
 }
 
-function ciRowHtml(it) {
-  const r = it.result || {};
-  const conf = r.kind === 'new_plant' ? '🆕 Looks new'
+function ciUnitHtml(u) {
+  const best = ciUnitBest(u);
+  const r = best.result || {};
+  const g = u.gid ? CI.groups[u.gid] : null;
+  const conf = g ? `🆕 New plant${u.items.length > 1 ? ' · ' + u.items.length + ' photos' : ''}`
+    : r.kind === 'new_plant' ? '🆕 Looks new'
     : r.kind === 'not_a_plant' ? '🚫 Not a plant'
     : !r.plantId ? '❓ No match' : ({ high: '✓ Sure', medium: '🤔 Probably', low: '❓ Guess' }[r.confidence] || '');
   const changes = (r.changes || []).map(c =>
     `<span class="ci-chip" title="${escapeHtml(c.detail)}">${CI_CHANGE_ICON[c.kind] || '•'} ${escapeHtml(c.detail)}</span>`).join('');
-  const newFields = it.target === '__new' ? `
-    <div class="ci-new">
-      <input class="ci-new-name loc-input" data-uid="${it.uid}" value="${escapeHtml(it.newName || '')}" placeholder="Name">
-      <select class="ci-new-loc loc-input" data-uid="${it.uid}">${allLocationNames().map(n =>
-        `<option${n === it.newLoc ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
-    </div>` : '';
-  return `
-    <div class="ci-row${it.target === '__skip' ? ' skipped' : ''}" data-uid="${it.uid}">
+  const thumbs = u.items.map(it => `
+    <div class="ci-thumb-wrap">
       <img src="${it.thumb}" alt="" class="ci-thumb" data-uid="${it.uid}">
+      ${u.items.length > 1 ? `<button class="ci-split" data-uid="${it.uid}" title="Not the same plant — split off">✕</button>` : ''}
+    </div>`).join('');
+  const newFields = g ? `
+    <div class="ci-new">
+      <input class="ci-new-name loc-input" data-gid="${u.gid}" value="${escapeHtml(g.name)}" placeholder="Name (a guess is fine, e.g. Caladium?)">
+      <select class="ci-new-loc loc-input" data-gid="${u.gid}">${allLocationNames().map(n =>
+        `<option${n === g.loc ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
+    </div>` : '';
+  const note = g ? g.note : (u.items[0].note || '');
+  const skipped = u.items[0].target === '__skip';
+  return `
+    <div class="ci-row${skipped ? ' skipped' : ''}" data-key="${u.key}">
+      <div class="ci-thumbs${u.items.length > 1 ? ' multi' : ''}">${thumbs}</div>
       <div class="ci-body">
-        <div class="ci-claude"><b>${conf}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
-        ${ciTargetSelect(it)}
+        <div class="ci-claude"><b>${conf}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note && !g ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
+        ${ciTargetSelect(u)}
         ${newFields}
         ${r.health ? `<div class="ci-health">${ciHealthBadge(r.health)} ${escapeHtml(r.status_one_liner || '')}</div>` : ''}
         ${changes ? `<div class="ci-chips">${changes}</div>` : ''}
         ${r.concern ? `<div class="ci-concern">⚠ ${escapeHtml(r.concern)}</div>` : ''}
-        ${it.error ? `<div class="ci-concern">✗ ${escapeHtml(it.error)}</div>` : ''}
+        ${skipped ? '' : `<input class="ci-note loc-input" data-key="${u.key}" value="${escapeHtml(note)}" placeholder="💬 Note or question for Claude (optional)">`}
+        ${u.items.filter(it => it.error).map(it => `<div class="ci-concern">✗ ${escapeHtml(it.error)}</div>`).join('')}
       </div>
     </div>`;
 }
@@ -3173,26 +3226,38 @@ function ciReportHtml(rep, meta) {
   const att = rep.needs_attention?.length
     ? `<div class="ci-rep-sec"><div class="ci-rep-h">⚠ Needs attention</div><ul>${rep.needs_attention.map(a =>
         `<li><b>${escapeHtml(a.plant)}</b> — ${escapeHtml(a.issue)} <span class="ci-rep-act">→ ${escapeHtml(a.action)}</span></li>`).join('')}</ul></div>` : '';
+  const ans = rep.answers?.length
+    ? `<div class="ci-rep-sec"><div class="ci-rep-h">💬 Your notes & questions</div><ul>${rep.answers.map(a =>
+        `<li><b>${escapeHtml(a.plant)}</b> — <i>“${escapeHtml(a.question)}”</i><br>${escapeHtml(a.answer)}${a.plant_id && PLANTS.some(p => p.id === a.plant_id)
+          ? ` <button class="ci-ask loc-btn" data-plant="${escapeHtml(a.plant_id)}">💬 Keep talking</button>` : ''}</li>`).join('')}</ul></div>` : '';
   return `
     <div class="ci-report">
       <div class="ci-rep-meta">${escapeHtml(meta)}</div>
       <div class="ci-rep-headline">${escapeHtml(rep.headline || '')}</div>
+      ${ans}
       ${list('🆕 New & different', rep.new_things)}
       ${att}
       ${list('📈 Changes', rep.changes)}
       ${list('🌿 Doing well', rep.doing_well)}
       ${list('📷 Not photographed this time', rep.not_photographed)}
+      <div class="ci-hint" style="margin-top:12px">To talk more about any plant, open it and tap 💬 Ask about this plant.</div>
     </div>`;
 }
 function ciReportText(rep, meta) {
   const out = [meta, '', rep.headline || ''];
   const sec = (t, arr) => { if (arr && arr.length) { out.push('', t); arr.forEach(x => out.push('• ' + x)); } };
+  if (rep.answers?.length) { out.push('', 'Your notes & questions'); rep.answers.forEach(a => out.push(`• ${a.plant} — "${a.question}" ${a.answer}`)); }
   sec('New & different', rep.new_things);
   if (rep.needs_attention?.length) { out.push('', 'Needs attention'); rep.needs_attention.forEach(a => out.push(`• ${a.plant} — ${a.issue} → ${a.action}`)); }
   sec('Changes', rep.changes);
   sec('Doing well', rep.doing_well);
   sec('Not photographed this time', rep.not_photographed);
   return out.join('\n');
+}
+
+function ciSavingCount() { return CI.items.filter(it => it.target !== '__skip').length; }
+function ciPlantCount() {
+  return new Set(CI.items.filter(it => it.target !== '__skip').map(it => it.target)).size;
 }
 
 function renderCheckin() {
@@ -3227,29 +3292,43 @@ function renderCheckin() {
     return;
   }
   if (s.phase === 'review') {
-    const review = s.items.filter(ciNeedsReview);
-    const sure = s.items.filter(it => !ciNeedsReview(it));
-    const saving = s.items.filter(it => it.target !== '__skip').length;
-    sub.textContent = `${s.items.length} photo${s.items.length === 1 ? '' : 's'} · ${sure.length} matched for sure${review.length ? ' · ' + review.length + ' to check' : ''}`;
+    const scroller = body.parentElement;
+    const keepScroll = scroller.scrollTop;
+    const units = ciUnits();
+    const review = units.filter(ciUnitNeedsReview);
+    const sure = units.filter(u => !ciUnitNeedsReview(u));
+    const newCount = units.filter(u => u.gid).length;
+    sub.textContent = `${s.items.length} photos · ${sure.length} matched for sure${review.length ? ' · ' + review.length + ' to check' : ''}${newCount ? ' · ' + newCount + ' new plant' + (newCount === 1 ? '' : 's') : ''}`;
     body.innerHTML = `
-      ${review.length ? `<div class="ci-sec-h">👀 Check these (${review.length})</div><div class="ci-hint">Claude wasn't sure, or thinks it's something new. Pick the right plant, ➕ New plant, or skip.</div>${review.map(ciRowHtml).join('')}` : ''}
-      ${sure.length ? `<details class="ci-sure"${review.length ? '' : ' open'}><summary class="ci-sec-h">✓ Matched (${sure.length}) — tap to look over</summary>${sure.map(ciRowHtml).join('')}</details>` : ''}
+      ${review.length ? `<div class="ci-sec-h">👀 Check these (${review.length})</div><div class="ci-hint">Photos of the same new plant are grouped — tap ✕ on a photo if it doesn't belong, or pick “Same as new: …” to join two. Leave a 💬 note or question and Claude answers it in the report.</div>${review.map(ciUnitHtml).join('')}` : ''}
+      ${sure.length ? `<details class="ci-sure"${(review.length && !s.sureOpen) ? '' : ' open'}><summary class="ci-sec-h">✓ Matched (${sure.length}) — tap to look over</summary>${sure.map(ciUnitHtml).join('')}</details>` : ''}
       <div class="ci-footer">
         <button id="ci-cancel" class="loc-btn">Discard</button>
-        <button id="ci-save" class="ci-big-btn" style="flex:1"${saving ? '' : ' disabled'}>Save ${saving} & get report</button>
+        <button id="ci-save" class="ci-big-btn" style="flex:1"${ciSavingCount() ? '' : ' disabled'}>Save ${ciSavingCount()} photos · ${ciPlantCount()} plants</button>
       </div>
       <div class="ci-hint" style="text-align:center;margin-top:6px">Matching cost ≈ $${ciCostUSD().toFixed(2)}</div>`;
-    body.querySelectorAll('.ci-target').forEach(sel => sel.onchange = () => {
-      const it = s.items.find(x => x.uid === +sel.dataset.uid);
-      it.target = sel.value;
-      if (it.target === '__new' && !it.newName) it.newName = it.result?.species_guess || '';
-      if (it.target === '__new' && !it.newLoc) it.newLoc = ciDefaultNewLoc(s.scope);
-      const row = body.querySelector(`.ci-row[data-uid="${it.uid}"]`);
-      row.outerHTML = ciRowHtml(it);
-      renderCheckinBindRows();
-      document.getElementById('ci-save').textContent = `Save ${s.items.filter(x => x.target !== '__skip').length} & get report`;
+    scroller.scrollTop = keepScroll;
+    const det = body.querySelector('.ci-sure');
+    if (det) det.addEventListener('toggle', () => { s.sureOpen = det.open; });
+    body.querySelectorAll('.ci-target').forEach(sel => sel.onchange = () => ciRetarget(sel.dataset.key, sel.value));
+    body.querySelectorAll('.ci-split').forEach(b => b.onclick = () => {
+      const it = s.items.find(x => x.uid === +b.dataset.uid);
+      const g = s.groups[it.target.slice(4)];
+      it.target = 'new:' + ciNewGroup(it.result?.species_guess || g?.name || '', g?.loc);
+      renderCheckin();
     });
-    renderCheckinBindRows();
+    body.querySelectorAll('.ci-new-name').forEach(inp => inp.oninput = () => { s.groups[inp.dataset.gid].name = inp.value; });
+    body.querySelectorAll('.ci-new-loc').forEach(sel => sel.onchange = () => { s.groups[sel.dataset.gid].loc = sel.value; });
+    body.querySelectorAll('.ci-note').forEach(inp => inp.oninput = () => {
+      const k = inp.dataset.key;
+      if (k.startsWith('g:')) s.groups[k.slice(2)].note = inp.value;
+      else s.items.find(x => x.uid === +k.slice(2)).note = inp.value;
+    });
+    body.querySelectorAll('.ci-thumb').forEach(img => img.onclick = () => {
+      const it = s.items.find(x => x.uid === +img.dataset.uid);
+      const w = window.open();
+      if (w) w.document.write(`<img src="${it.thumb}" style="max-width:100%">`);
+    });
     document.getElementById('ci-cancel').onclick = () => {
       if (!confirm('Discard this check-in? Nothing has been saved yet.')) return;
       CI = null; closeCheckin();
@@ -3271,23 +3350,39 @@ function renderCheckin() {
       try { await navigator.clipboard.writeText(ciReportText(s.report, s.reportMeta || '')); showToast('Report copied'); }
       catch (e) { showToast('Couldn’t copy'); }
     };
+    body.querySelectorAll('.ci-ask').forEach(b => b.onclick = () => {
+      closeCheckin();
+      openModal(b.dataset.plant);
+      setTimeout(() => document.getElementById('ask-btn')?.click(), 300);
+    });
     document.getElementById('ci-new').onclick = () => { CI = null; openCheckin(); };
     s.phase = 'done';
   }
 }
-function renderCheckinBindRows() {
-  const body = document.getElementById('checkin-body');
-  body.querySelectorAll('.ci-new-name').forEach(inp => inp.oninput = () => { CI.items.find(x => x.uid === +inp.dataset.uid).newName = inp.value; });
-  body.querySelectorAll('.ci-new-loc').forEach(sel => sel.onchange = () => { CI.items.find(x => x.uid === +sel.dataset.uid).newLoc = sel.value; });
-  body.querySelectorAll('.ci-thumb').forEach(img => img.onclick = () => {
-    const it = CI.items.find(x => x.uid === +img.dataset.uid);
-    window.open(it.thumb, '_blank');
-  });
+
+// Point every photo in a unit somewhere else.
+function ciRetarget(key, value) {
+  const s = CI;
+  const items = key.startsWith('g:')
+    ? s.items.filter(it => it.target === 'new:' + key.slice(2))
+    : [s.items.find(it => it.uid === +key.slice(2))];
+  if (value === '__new') {
+    const r = items[0].result || {};
+    value = 'new:' + ciNewGroup(r.species_guess || '');
+  }
+  // A unit's note follows it to an existing new plant
+  const oldGid = key.startsWith('g:') ? key.slice(2) : null;
+  if (oldGid && value.startsWith('new:') && s.groups[oldGid]?.note && !s.groups[value.slice(4)].note) {
+    s.groups[value.slice(4)].note = s.groups[oldGid].note;
+  }
+  items.forEach(it => { it.target = value; });
+  renderCheckin();
 }
 
 async function ciStart(files) {
   const s = CI;
   s.error = null;
+  s.groups = {};
   s.phase = 'working';
   s.progressTitle = 'Reading photos…';
   s.done = 0; s.total = files.length;
@@ -3303,7 +3398,7 @@ async function ciStart(files) {
     if (seen.has(key)) continue;
     seen.add(key);
     try {
-      s.items.push({ uid: ++ciUid, file, thumb: await ciFileThumb(file), result: null, target: '__skip' });
+      s.items.push({ uid: ++ciUid, file, thumb: await ciFileThumb(file), result: null, target: '__skip', note: '' });
     } catch (e) {
       console.warn('[checkin] skipped unreadable photo', file.name, e);
     }
@@ -3368,17 +3463,45 @@ async function ciStart(files) {
     s.items = []; s.phase = 'pick'; s.error = failed.message;
     return renderCheckin();
   }
-  // Default decisions
+
+  // 4. Default decisions
+  const newItems = [];
   for (const it of s.items) {
     const r = it.result;
     if (!r) { it.target = '__skip'; it.error = 'Claude didn’t return a result for this one — pick the plant or skip.'; continue; }
-    if (r.kind === 'not_a_plant') it.target = '__skip';
-    else if (r.kind === 'new_plant' || !r.plantId) {
-      it.target = r.kind === 'new_plant' ? '__new' : '__skip';
-      it.newName = r.species_guess || '';
-      it.newLoc = ciDefaultNewLoc(s.scope);
-    } else it.target = r.plantId;
+    if (r.kind === 'not_a_plant' || (!r.plantId && r.kind !== 'new_plant')) it.target = '__skip';
+    else if (r.kind === 'new_plant') newItems.push(it);
+    else it.target = r.plantId;
   }
+
+  // 5. Group photos of the same new plant (several angles → one plant)
+  let grouped = false;
+  if (newItems.length > 1) {
+    s.progressTitle = 'Grouping new plants…';
+    s.progressText = `${newItems.length} photos of plants you haven’t added yet`;
+    renderCheckin();
+    try {
+      const small = await Promise.all(newItems.map(async it => ({
+        uid: it.uid, guess: it.result.species_guess || '',
+        dataUrl: ciThumb(await ciImageFrom(it.thumb), 384, 0.7),
+      })));
+      const data = await ciPost({ mode: 'group', photos: small });
+      ciAddUsage(data.usage);
+      const placed = new Set();
+      for (const g of data.groups || []) {
+        const members = g.uids.map(u => newItems.find(it => it.uid === u)).filter(it => it && !placed.has(it.uid));
+        if (!members.length) continue;
+        const gid = ciNewGroup(g.name || members[0].result.species_guess);
+        members.forEach(it => { it.target = 'new:' + gid; placed.add(it.uid); });
+      }
+      newItems.filter(it => !placed.has(it.uid)).forEach(it => { it.target = 'new:' + ciNewGroup(it.result.species_guess); });
+      grouped = true;
+    } catch (e) {
+      console.warn('[checkin] grouping failed, keeping photos separate', e);
+    }
+  }
+  if (!grouped) newItems.forEach(it => { it.target = 'new:' + ciNewGroup(it.result.species_guess); });
+
   s.phase = 'review';
   renderCheckin();
 }
@@ -3386,36 +3509,50 @@ async function ciStart(files) {
 async function ciSave() {
   const s = CI;
   const todo = s.items.filter(it => it.target !== '__skip');
-  for (const it of todo) {
-    if (it.target === '__new' && !(it.newName || '').trim()) { alert('Give each new plant a name (or skip it).'); return; }
+  const gids = [...new Set(todo.filter(it => it.target.startsWith('new:')).map(it => it.target.slice(4)))];
+  for (const gid of gids) {
+    if (!(s.groups[gid].name || '').trim()) { alert('Give each new plant a name (a guess like “Caladium?” is fine), or skip it.'); return; }
   }
   if (!plantKey && !(await promptPassphrase('Enter your passphrase to save the check-in.'))) return;
   s.phase = 'saving';
   s.progressTitle = 'Saving…';
   s.done = 0; s.total = todo.length;
   renderCheckin();
-  const priorOv = id => overrides[id] || {};
 
-  // 1. Create new plants (one per photo marked new)
-  for (const it of todo.filter(x => x.target === '__new')) {
-    const loc = it.newLoc || ciDefaultNewLoc(s.scope);
+  // Notes the owner left, per final plant id (filled in below)
+  const notesFor = {};
+  const addNote = (pid, n) => { n = (n || '').trim(); if (n) (notesFor[pid] = notesFor[pid] || []).push(n); };
+
+  // 1. Create one plant per new-plant group
+  const newIds = new Set();
+  for (const gid of gids) {
+    const g = s.groups[gid];
+    const members = todo.filter(it => it.target === 'new:' + gid);
+    const best = ciUnitBest({ items: members });
+    const loc = g.loc || ciDefaultNewLoc(s.scope);
     const indoor = locationByName(loc)?.indoor ?? true;
     const type = indoor ? 'indoor' : 'outdoor';
     const id = nextId(type);
-    const row = { id, name: it.newName.trim(), sci: null, type, loc, toxic: false, archived_at: null,
+    const row = { id, name: g.name.trim(), sci: null, type, loc, toxic: false, archived_at: null,
       sort_order: PLANTS.length, created_at: new Date().toISOString(),
-      status: it.result?.status_one_liner || null };
+      status: best?.result?.status_one_liner || null };
     const res = await withKey('add plant', () => sb.from('plants').insert(row).select(), { expectRows: true });
-    if (res.error) { it.error = 'Couldn’t add plant: ' + res.error.message; it.target = '__skip'; continue; }
+    if (res.error) {
+      members.forEach(it => { it.error = 'Couldn’t add plant: ' + res.error.message; it.target = '__skip'; });
+      continue;
+    }
     PLANTS.push(res.data[0]);
-    it.target = id;
-    it.isNew = true;
+    newIds.add(id);
+    members.forEach(it => { it.target = id; });
+    addNote(id, g.note);
   }
+  todo.forEach(it => { if (!it.target.startsWith('new:') && it.target !== '__skip') addNote(it.target, it.note); });
 
   // 2. Upload photos, grouped per plant
   const byPlant = {};
   for (const it of todo.filter(x => x.target !== '__skip')) (byPlant[it.target] = byPlant[it.target] || []).push(it);
   const saved = [];
+  const notePhotos = [];
   for (const [plantId, its] of Object.entries(byPlant)) {
     const names = new Set();
     let maxTs = 0;
@@ -3438,19 +3575,20 @@ async function ciSave() {
 
     // 3. Health / status / notes from Claude's read of this plant. When one
     //    plant got several photos, use the one Claude was surest about.
-    const rank = { high: 0, medium: 1, low: 2, none: 3 };
-    const best = ok.filter(it => it.result).sort((a, b) => (rank[a.result.confidence] ?? 9) - (rank[b.result.confidence] ?? 9))[0];
-    const prior = priorOv(plantId);
+    const best = ciUnitBest({ items: ok.filter(it => it.result) });
+    const prior = overrides[plantId] || {};
     const plant = PLANTS.find(p => p.id === plantId);
+    const userNote = (notesFor[plantId] || []).join(' / ');
     const row = { ...prior, id: plantId, photo_ts: Math.max(prior.photo_ts || 0, maxTs), updated_at: new Date().toISOString() };
-    if (best) {
-      const r = best.result;
-      const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const r = best?.result;
+    if (r) {
       const lines = [`[${today} AI analysis] Health: ${r.health}. (Photo check-in)`];
       if (r.status_one_liner) lines.push(r.status_one_liner);
       (r.changes || []).forEach(c => lines.push(`• ${c.kind.replace('_', ' ')}: ${c.detail}`));
       if (r.concern) lines.push('Action: ' + r.concern);
-      if (best.target !== r.plantId && r.plantId) lines.push(`(Claude first matched this photo to ${r.plantId}; corrected by hand.)`);
+      if (userNote) lines.push('You noted: ' + userNote);
+      if (!newIds.has(plantId) && r.plantId && best.target !== r.plantId) lines.push(`(Claude first matched this photo to ${r.plantId}; corrected by hand.)`);
       const priorStatus = (prior.status || '').trim();
       const archive = priorStatus && priorStatus !== r.status_one_liner ? `[${today}] Status before AI rewrite: ${priorStatus}\n` : '';
       row.health = r.health;
@@ -3460,17 +3598,18 @@ async function ciSave() {
     const res = await withKey('save check-in', () => sb.from('plant_overrides').upsert(row).select(), { expectRows: true });
     if (res.error) { ok.forEach(it => it.error = 'Photo saved, notes didn’t: ' + res.error.message); }
     else overrides[plantId] = res.data?.[0] || row;
-    if (best?.result?.concern) {
+    if (r?.concern) {
       await withKey('log concern', () => sb.from('care_events').insert({
-        plant_id: plantId, kind: 'inspect', occurred_at: new Date().toISOString(), notes: 'AI noticed: ' + best.result.concern,
+        plant_id: plantId, kind: 'inspect', occurred_at: new Date().toISOString(), notes: 'AI noticed: ' + r.concern,
       }).select(), { expectRows: true });
     }
-    if (best) saved.push({
-      name: plant?.name || plantId, sub: plant?.sub || '', loc: plant?.loc || '', isNew: !!best.isNew,
-      species_guess: best.result.species_guess, health: best.result.health, status_one_liner: best.result.status_one_liner,
-      changes: best.result.changes, concern: best.result.concern,
-      priorHealth: best.isNew ? '' : (prior.health || ''), priorStatus: best.isNew ? '' : (prior.status || ''),
+    if (r) saved.push({
+      id: plantId, name: plant?.name || plantId, sub: plant?.sub || '', loc: plant?.loc || '', isNew: newIds.has(plantId),
+      species_guess: r.species_guess, health: r.health, status_one_liner: r.status_one_liner,
+      changes: r.changes, concern: r.concern, userNote,
+      priorHealth: newIds.has(plantId) ? '' : (prior.health || ''), priorStatus: newIds.has(plantId) ? '' : (prior.status || ''),
     });
+    if (userNote && notePhotos.length < 8) notePhotos.push({ plant: plant?.name || plantId, dataUrl: best.thumb });
   }
 
   // 4. Report
@@ -3484,13 +3623,21 @@ async function ciSave() {
   if (saved.length) {
     try {
       const data = await ciPost({
-        mode: 'report', scopeLabel: ciScopeLabel(s.scope), results: saved, notPhotographed,
+        mode: 'report', scopeLabel: ciScopeLabel(s.scope), results: saved, notPhotographed, notePhotos,
         season: isWinterRest() ? 'winter — outdoor plants are dormant, indoor plants grow slowly' : '',
       });
       ciAddUsage(data.usage);
       s.report = data.report;
       s.reportMeta += ` · ≈ $${ciCostUSD().toFixed(2)}`;
       localStorage.setItem('lastCheckinReport', JSON.stringify({ at: Date.now(), meta: s.reportMeta, report: s.report }));
+      // Keep Claude's answers on the plant, under the note that asked them
+      for (const a of s.report.answers || []) {
+        const ov = overrides[a.plant_id];
+        if (!ov || !photographed.has(a.plant_id)) continue;
+        const row = { ...ov, notes: (ov.notes || '') + '\nClaude: ' + a.answer, updated_at: new Date().toISOString() };
+        const res = await withKey('save answer', () => sb.from('plant_overrides').upsert(row).select(), { expectRows: true });
+        if (!res.error) overrides[a.plant_id] = res.data?.[0] || row;
+      }
     } catch (e) {
       s.reportError = 'The report couldn’t be written (' + e.message + '), but everything above was saved.';
     }

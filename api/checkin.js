@@ -8,6 +8,10 @@
 //     returns: which plant it is (or that it's new), how it looks now, and
 //     what changed vs. the reference (repotted, moved, new growth, decline…).
 //
+//   mode: 'group' — the photos Claude thought were new plants. Returns which
+//     of them show the same individual plant (several angles of one pot), so
+//     the app adds one new plant with all its photos instead of one per photo.
+//
 //   mode: 'report' — the confirmed per-photo results for the whole check-in.
 //     Claude writes one short report: headline, what's new, what changed,
 //     what needs attention, what's doing well.
@@ -81,8 +85,38 @@ const REPORT_SCHEMA = {
     },
     doing_well: { type: 'array', items: { type: 'string' }, description: 'Plant names (with a few words) that look good.' },
     not_photographed: { type: 'array', items: { type: 'string' }, description: 'Plants in scope with no photo this time, if worth mentioning. May be empty.' },
+    answers: {
+      type: 'array',
+      description: "One entry per note/question the owner left on a plant. Empty if none.",
+      items: {
+        type: 'object',
+        properties: { plant_id: { type: 'string', description: 'The id in square brackets on that result line.' }, plant: { type: 'string' }, question: { type: 'string' }, answer: { type: 'string' } },
+        required: ['plant_id', 'plant', 'question', 'answer'],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ['headline', 'new_things', 'changes', 'needs_attention', 'doing_well', 'not_photographed'],
+  required: ['headline', 'new_things', 'changes', 'needs_attention', 'doing_well', 'not_photographed', 'answers'],
+  additionalProperties: false,
+};
+
+const GROUP_SCHEMA = {
+  type: 'object',
+  properties: {
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          uids: { type: 'array', items: { type: 'integer' } },
+          name: { type: 'string', description: 'Best common name for this plant.' },
+        },
+        required: ['uids', 'name'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['groups'],
   additionalProperties: false,
 };
 
@@ -173,28 +207,60 @@ async function assess(body) {
   return { photos: json.photos || [], usage };
 }
 
+async function group(body) {
+  const { photos } = body;
+  if (!Array.isArray(photos) || photos.length === 0) throw Object.assign(new Error('photos required'), { http: 400 });
+  const content = [{
+    type: 'text',
+    text:
+      'These photos were all judged to be plants the owner has not recorded yet. Several may show the SAME ' +
+      'individual plant from different angles or distances. Group them: photos go together only when they show ' +
+      'the same individual plant (same pot, same plant, same spot). Two plants of the same species in different ' +
+      'pots are different groups. Every uid appears in exactly one group; a photo with no partner is a group of one.',
+  }];
+  for (const p of photos) {
+    content.push({ type: 'text', text: `Photo uid=${p.uid}${p.guess ? ' (first guess: ' + p.guess + ')' : ''}:` });
+    content.push(imgBlock(p.dataUrl));
+  }
+  const { json, usage } = await callClaude({
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: GROUP_SCHEMA } },
+    messages: [{ role: 'user', content }],
+  });
+  return { groups: json.groups || [], usage };
+}
+
 async function report(body) {
-  const { results, scopeLabel, notPhotographed, season } = body;
+  const { results, scopeLabel, notPhotographed, season, notePhotos } = body;
   if (!Array.isArray(results) || results.length === 0) throw Object.assign(new Error('results required'), { http: 400 });
   const lines = results.map(r => {
     const who = r.isNew ? `NEW PLANT (looks like ${r.species_guess || 'unknown'})` : `${r.name}${r.sub ? ' (' + r.sub + ')' : ''}`;
     const prior = r.priorHealth ? ` [before: ${r.priorHealth}${r.priorStatus ? ' — ' + String(r.priorStatus).slice(0, 100) : ''}]` : '';
     const ch = (r.changes || []).map(c => `${c.kind}: ${c.detail}`).join('; ');
-    return `- ${who}${r.loc ? ' @ ' + r.loc : ''}: now ${r.health} — ${r.status_one_liner}${prior}` +
-      (ch ? ` | changes: ${ch}` : '') + (r.concern ? ` | concern: ${r.concern}` : '');
+    return `- ${r.id ? '[' + r.id + '] ' : ''}${who}${r.loc ? ' @ ' + r.loc : ''}: now ${r.health} — ${r.status_one_liner}${prior}` +
+      (ch ? ` | changes: ${ch}` : '') + (r.concern ? ` | concern: ${r.concern}` : '') +
+      (r.userNote ? ` | OWNER'S NOTE/QUESTION: "${String(r.userNote).slice(0, 400)}"` : '');
   });
+  // Photos of the plants the owner asked about, so the answers can look
+  const noteContent = [];
+  for (const np of (Array.isArray(notePhotos) ? notePhotos.slice(0, 8) : [])) {
+    noteContent.push({ type: 'text', text: `Photo of ${np.plant}:` });
+    noteContent.push(imgBlock(np.dataUrl));
+  }
   const { json, usage } = await callClaude({
     output_config: { effort: 'low', format: { type: 'json_schema', schema: REPORT_SCHEMA } },
     messages: [{
       role: 'user',
-      content:
+      content: [...noteContent, { type: 'text', text:
         `Write a short check-in report for a home gardener${scopeLabel ? ' covering ' + scopeLabel : ''}. ` +
         (season ? `Context: ${season}. ` : '') +
         'Be specific and plain-spoken, one line per item, no fluff. Only list a plant under needs_attention if it really needs action. ' +
         'Group similar items rather than repeating the same advice.\n\nResults:\n' + lines.join('\n') +
         (Array.isArray(notPhotographed) && notPhotographed.length
           ? '\n\nIn scope but not photographed this time: ' + notPhotographed.slice(0, 60).join(', ')
-          : ''),
+          : '') +
+        '\n\nFor every OWNER\'S NOTE/QUESTION, add an entry to answers: answer it directly using the photo when there is one. ' +
+        'If you are unsure (e.g. an ID from a seedling), say how confident you are and what to look for, or when, to confirm. ' +
+        'If the note is just information (not a question), acknowledge it in a few words.' }],
     }],
   });
   return { report: json, usage };
@@ -215,8 +281,9 @@ export default async function handler(req, res) {
   const body = req.body || {};
   try {
     if (body.mode === 'assess') return res.status(200).json(await assess(body));
+    if (body.mode === 'group') return res.status(200).json(await group(body));
     if (body.mode === 'report') return res.status(200).json(await report(body));
-    return res.status(400).json({ error: "mode must be 'assess' or 'report'" });
+    return res.status(400).json({ error: "mode must be 'assess', 'group' or 'report'" });
   } catch (err) {
     if (err.http) return res.status(err.http).json({ error: err.message });
     if (err.refusal !== undefined) return res.status(502).json({ error: err.message, category: err.refusal });
