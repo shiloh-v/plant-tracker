@@ -92,6 +92,8 @@
   .ci-split { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(0,0,0,.6); color: white; font-size: 11px; line-height: 20px; padding: 0; cursor: pointer; }
   .ci-date { font-size: 10px; color: var(--muted); text-align: center; margin-top: 2px; white-space: nowrap; }
   .ci-date.none { color: var(--warn-fg); font-weight: 700; }
+  .ci-bulk-link { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .ci-bulk-link a { color: var(--green); font-weight: 700; }
   .ci-date-hint { font-size: 12px; line-height: 1.45; background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
   .ci-note { width: 100%; box-sizing: border-box; font-size: 13px; }
   .ci-rep-sec li .ci-ask { margin-top: 4px; }
@@ -268,7 +270,6 @@
       <h1>🌿 Shiloh's Plants</h1>
       <div style="display:flex;align-items:center;gap:8px">
         <button id="add-plant-btn" title="Add a new plant" style="background:var(--cream);color:var(--green);border:none;border-radius:16px;font-size:13px;font-weight:700;padding:4px 11px;cursor:pointer;font-family:inherit;white-space:nowrap">+ Add</button>
-        <a id="bulk-upload-link" href="photo-upload.html" title="Bulk photo upload" style="background:rgba(255,255,255,.2);color:white;border-radius:16px;font-size:11px;font-weight:700;padding:4px 10px;font-family:inherit;white-space:nowrap;text-decoration:none">📷 Bulk</a>
         <button id="checkin-btn" title="Photo check-in" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📸</button>
         <button id="places-btn" title="Manage locations" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📍</button>
         <button id="stats-btn" title="Garden stats" style="background:rgba(255,255,255,.18);border:none;border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;padding:0">📊</button>
@@ -3294,6 +3295,7 @@ function renderCheckin() {
       <input type="file" id="ci-files" accept="image/*" multiple style="display:none">
       <button id="ci-pick" class="ci-big-btn">📷 Choose photos</button>
       ${s.error ? `<div class="ci-concern" style="margin-top:10px">✗ ${escapeHtml(s.error)}</div>` : ''}
+      <div class="ci-bulk-link">Uploading old photos, or photos of pots and planters? <a href="photo-upload.html">Use bulk upload</a> — it files them by date without changing anyone's health.</div>
       ${last ? `<button id="ci-last" class="loc-btn" style="margin-top:14px">📄 Last report · ${escapeHtml(new Date(last.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</button>` : ''}`;
     document.getElementById('ci-scope').onchange = e => { s.scope = e.target.value; };
     document.getElementById('ci-pick').onclick = () => document.getElementById('ci-files').click();
