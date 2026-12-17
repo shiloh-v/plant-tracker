@@ -1208,6 +1208,11 @@ function containerCareStatus(c, kind) {
   const ev = cadence ? lastContainerEvent(c.id, kind) : null;
   return careStatusFrom(subject, kind, cadence, ev?.occurred_at);
 }
+// Outdoor plants resting for winter. Their last health reading is from the
+// growing season and a fresh photo would just show a dormant plant, so they
+// stay off the struggling / stale-photo / Attention lists until spring.
+function isDormantNow(p) { return p.type === 'outdoor' && isCarePaused(p, 'water'); }
+
 // Due now and not a stale log — what Today and the badges count.
 function isDueNow(st) { return st.dueIn !== null && st.dueIn <= 0 && !st.stale; }
 
@@ -1318,7 +1323,7 @@ function availablePots() {
 function needsAttention(p) {
   if (!isActive(p)) return false;
   const h = plantHealth(p);
-  if (h === 'watch' || h === 'struggling' || h === 'critical') return true;
+  if (!isDormantNow(p) && (h === 'watch' || h === 'struggling' || h === 'critical')) return true;
   if (p.water_every_days) {
     if (isDueNow(careStatus(p, 'water', p.water_every_days))) return true;
   }
@@ -1456,7 +1461,7 @@ function computeTodayTaskCount() {
     if (p.water_every_days && isDueNow(careStatus(p, 'water', p.water_every_days))) plantsWithTasks.add(p.id);
     if (p.feed_every_days && isDueNow(careStatus(p, 'feed', p.feed_every_days))) plantsWithTasks.add(p.id);
     const h = plantHealth(p);
-    if (h === 'critical' || h === 'struggling') plantsWithTasks.add(p.id);
+    if (!isDormantNow(p) && (h === 'critical' || h === 'struggling')) plantsWithTasks.add(p.id);
     if (unresolvedConcernsForPlant(p.id).length) plantsWithTasks.add(p.id);
   });
   return plantsWithTasks.size;
@@ -1687,14 +1692,15 @@ function renderToday() {
     .map(p => ({ p, concerns: unresolvedConcernsForPlant(p.id) }))
     .filter(x => x.concerns.length > 0);
 
-  const struggling = active
+  const awake = active.filter(p => !isDormantNow(p));
+  const struggling = awake
     .filter(p => ['critical', 'struggling'].includes(plantHealth(p)))
     .sort((a, b) => {
       const order = { critical: 0, struggling: 1 };
       return (order[plantHealth(a)] ?? 9) - (order[plantHealth(b)] ?? 9);
     });
 
-  const stalePhotos = active
+  const stalePhotos = awake
     .filter(p => {
       const h = photoHistory[p.id];
       if (!h || h.length === 0) return false;
@@ -5684,7 +5690,10 @@ function renderContainerModal() {
     ${c.care_notes ? `<div style="margin-bottom:14px"><div class="field-label" style="margin-bottom:6px">Care notes</div><div class="notes-display has-notes">${escapeHtml(c.care_notes)}</div></div>` : ''}
     ${eventList}
     ${childGrid}
-    <button id="container-edit-btn" class="btn-edit" style="margin-top:6px">✎ Edit container</button>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button id="container-move-btn" class="btn-edit" style="flex:1">📍 Move</button>
+      <button id="container-edit-btn" class="btn-edit" style="flex:1">✎ Edit container</button>
+    </div>
   `;
 
   // Wire interactions
@@ -5703,6 +5712,36 @@ function renderContainerModal() {
   if (photoImg) photoImg.addEventListener('click', () => triggerContainerPhotoUpload(c.id));
   const editBtn = document.getElementById('container-edit-btn');
   if (editBtn) editBtn.addEventListener('click', () => editContainerInline(c.id));
+  const moveBtn = document.getElementById('container-move-btn');
+  if (moveBtn) moveBtn.addEventListener('click', () => moveContainer(c.id));
+}
+
+// Move a container and everything in it. The plants' own location (and
+// indoor/outdoor type, which drives winter rest) follow the container.
+async function moveContainer(containerId) {
+  const c = CONTAINERS.find(x => x.id === containerId);
+  if (!c) return;
+  if (!hasLocationsTable) {
+    alert("Migration 010 hasn't been applied yet — run migrations/010_locations.sql in Supabase first.");
+    return;
+  }
+  const kids = PLANTS.filter(p => p.container_id === c.id && !p.archived_at);
+  const to = await pickLocation(`Move ${c.label}${kids.length ? ' and its ' + kids.length + ' plant' + (kids.length === 1 ? '' : 's') : ''} to…`);
+  if (!to || to === c.loc) return;
+  const res = await withKey('move container', () =>
+    sb.from('containers').update({ loc: to }).eq('id', c.id).select('id'), { expectRows: true });
+  if (res.error) { alert('Move failed: ' + res.error.message); return; }
+  if (kids.length) {
+    const l = locationByName(to);
+    const patch = { loc: to };
+    if (l) patch.type = l.indoor ? 'indoor' : 'outdoor';
+    const pr = await withKey('move container plants', () =>
+      sb.from('plants').update(patch).eq('container_id', c.id).select('id'), { expectRows: true });
+    if (pr.error) alert('The container moved, but its plants didn\u2019t: ' + pr.error.message);
+  }
+  await loadData();
+  renderContainerModal();
+  showToast(`📍 Moved ${c.label} to ${shortLocName(to)}`);
 }
 
 async function logContainerCare(containerId, kind) {
