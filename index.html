@@ -90,6 +90,9 @@
   .ci-thumb-wrap { position: relative; }
   .ci-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; cursor: zoom-in; background: var(--photo-bg); }
   .ci-split { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(0,0,0,.6); color: white; font-size: 11px; line-height: 20px; padding: 0; cursor: pointer; }
+  .ci-date { font-size: 10px; color: var(--muted); text-align: center; margin-top: 2px; white-space: nowrap; }
+  .ci-date.none { color: var(--warn-fg); font-weight: 700; }
+  .ci-date-hint { font-size: 12px; line-height: 1.45; background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
   .ci-note { width: 100%; box-sizing: border-box; font-size: 13px; }
   .ci-rep-sec li .ci-ask { margin-top: 4px; }
   .ci-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -3181,6 +3184,15 @@ function ciTargetSelect(u) {
   </select>`;
 }
 
+function ciDateLabel(it) {
+  if (!it.ts) return `<div class="ci-date none" title="This photo has no date in it — you'll be asked for one when you save">📅 no date</div>`;
+  const d = new Date(it.ts);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  const txt = d.toLocaleDateString('en-US', thisYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: '2-digit' });
+  const fromPhoto = (it.tsSource || '').startsWith('EXIF');
+  return `<div class="ci-date" title="${fromPhoto ? 'Date taken, from the photo' : 'From the file date (no date inside the photo)'}">📅 ${txt}${fromPhoto ? '' : '*'}</div>`;
+}
+
 function ciUnitHtml(u) {
   const best = ciUnitBest(u);
   const r = best.result || {};
@@ -3194,6 +3206,7 @@ function ciUnitHtml(u) {
   const thumbs = u.items.map(it => `
     <div class="ci-thumb-wrap">
       <img src="${it.thumb}" alt="" class="ci-thumb" data-uid="${it.uid}">
+      ${ciDateLabel(it)}
       ${u.items.length > 1 ? `<button class="ci-split" data-uid="${it.uid}" title="Not the same plant — split off">✕</button>` : ''}
     </div>`).join('');
   const newFields = g ? `
@@ -3299,7 +3312,11 @@ function renderCheckin() {
     const sure = units.filter(u => !ciUnitNeedsReview(u));
     const newCount = units.filter(u => u.gid).length;
     sub.textContent = `${s.items.length} photos · ${sure.length} matched for sure${review.length ? ' · ' + review.length + ' to check' : ''}${newCount ? ' · ' + newCount + ' new plant' + (newCount === 1 ? '' : 's') : ''}`;
+    const noDate = s.items.filter(it => !it.ts && it.target !== '__skip').length;
+    const dateHint = noDate
+      ? `<div class="ci-date-hint">📅 ${noDate} of these photos ${noDate === 1 ? 'has' : 'have'} no date inside ${noDate === 1 ? 'it' : 'them'} (your phone may have removed it). When you save, you'll pick one date for ${noDate === 1 ? 'it' : 'them'}.</div>` : '';
     body.innerHTML = `
+      ${dateHint}
       ${review.length ? `<div class="ci-sec-h">👀 Check these (${review.length})</div><div class="ci-hint">Photos of the same new plant are grouped — tap ✕ on a photo if it doesn't belong, or pick “Same as new: …” to join two. Leave a 💬 note or question and Claude answers it in the report.</div>${review.map(ciUnitHtml).join('')}` : ''}
       ${sure.length ? `<details class="ci-sure"${(review.length && !s.sureOpen) ? '' : ' open'}><summary class="ci-sec-h">✓ Matched (${sure.length}) — tap to look over</summary>${sure.map(ciUnitHtml).join('')}</details>` : ''}
       <div class="ci-footer">
@@ -3404,6 +3421,18 @@ async function ciStart(files) {
     }
   }
   if (!s.items.length) { s.phase = 'pick'; s.error = 'None of those photos could be read.'; return renderCheckin(); }
+
+  // 1b. When each photo was taken (EXIF, else an old-enough file date).
+  //     iOS often strips this when a web page picks from the library; those
+  //     photos get one shared date at save.
+  s.progressTitle = 'Reading photo dates…';
+  s.progressText = '';
+  renderCheckin();
+  await Promise.all(s.items.map(async it => {
+    const d = await extractPhotoDate(it.file).catch(() => ({ ts: null, source: null }));
+    it.ts = d.ts || null;
+    it.tsSource = d.source || null;
+  }));
 
   // 2. Reference set: plants in scope, with their latest photo as a thumbnail
   s.scopePlants = ciPlantsInScope(s.scope);
@@ -3513,6 +3542,17 @@ async function ciSave() {
   for (const gid of gids) {
     if (!(s.groups[gid].name || '').trim()) { alert('Give each new plant a name (a guess like “Caladium?” is fine), or skip it.'); return; }
   }
+  const undated = todo.filter(it => !it.ts);
+  if (undated.length) {
+    const reason = undated.length === todo.length
+      ? `None of these ${todo.length} photos has a date inside it. Pick the day they were taken.`
+      : `${undated.length} of ${todo.length} photos have no date inside them. Pick the day those were taken (the rest keep their own dates).`;
+    const picked = await promptDate(reason, new Date());
+    if (picked === null) return;  // back to review, nothing saved
+    const sameDay = picked.toDateString() === new Date().toDateString();
+    const base = sameDay ? Date.now() : new Date(picked.getFullYear(), picked.getMonth(), picked.getDate(), 12).getTime();
+    undated.forEach((it, i) => { it.ts = base + i; it.tsSource = 'you picked'; });
+  }
   if (!plantKey && !(await promptPassphrase('Enter your passphrase to save the check-in.'))) return;
   s.phase = 'saving';
   s.progressTitle = 'Saving…';
@@ -3559,8 +3599,7 @@ async function ciSave() {
     for (const it of its) {
       s.progressText = `Uploading ${s.done + 1} of ${s.total}`;
       renderCheckin();
-      const d = await extractPhotoDate(it.file).catch(() => ({ ts: null }));
-      const ts = d.ts || (Date.now() + s.done);
+      const ts = it.ts || (Date.now() + s.done);
       const r = await uploadOneFile(plantId, it.file, ts, names);
       s.done++;
       if (r.error) { it.error = r.error.message || 'Upload failed'; continue; }
@@ -3583,7 +3622,10 @@ async function ciSave() {
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     const r = best?.result;
     if (r) {
-      const lines = [`[${today} AI analysis] Health: ${r.health}. (Photo check-in)`];
+      const photoDay = best.ts ? new Date(best.ts) : new Date();
+      const fromLabel = photoDay.toDateString() === new Date().toDateString() ? ''
+        : ', photo from ' + photoDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const lines = [`[${today} AI analysis] Health: ${r.health}. (Photo check-in${fromLabel})`];
       if (r.status_one_liner) lines.push(r.status_one_liner);
       (r.changes || []).forEach(c => lines.push(`• ${c.kind.replace('_', ' ')}: ${c.detail}`));
       if (r.concern) lines.push('Action: ' + r.concern);
