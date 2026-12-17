@@ -99,6 +99,8 @@
   .ci-date.none { color: var(--warn-fg); font-weight: 700; }
   .ci-bulk-link { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
   .ci-bulk-link a { color: var(--green); font-weight: 700; }
+  .ci-move-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--green); margin: 6px 0 2px; cursor: pointer; }
+  .ci-move-row span { font-weight: 400; color: var(--muted); }
   .ci-date-hint { font-size: 12px; line-height: 1.45; background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
   .ci-note { width: 100%; box-sizing: border-box; font-size: 13px; }
   .ci-rep-sec li .ci-ask { margin-top: 4px; }
@@ -3144,7 +3146,7 @@ function ciCostUSD() {
 
 function openCheckin() {
   if (!CI || CI.phase === 'done') {
-    CI = { phase: 'pick', scope: CI?.scope || 'all', items: [], usage: { in: 0, out: 0, cacheW: 0, cacheR: 0 }, report: null, error: null };
+    CI = { phase: 'pick', scope: CI?.scope || 'all', items: [], noMove: new Set(), usage: { in: 0, out: 0, cacheW: 0, cacheR: 0 }, report: null, error: null };
   }
   document.getElementById('checkin-overlay').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -3253,12 +3255,19 @@ function ciUnitHtml(u) {
     </div>` : '';
   const note = g ? g.note : (u.items[0].note || '');
   const skipped = u.items[0].target === '__skip';
+  // Checked into a specific location but the plant lives somewhere else → offer to move it
+  const scopeLoc = CI.scope.startsWith('loc:') ? CI.scope.slice(4) : null;
+  const tp = !g && !skipped ? PLANTS.find(p => p.id === u.items[0].target) : null;
+  const moveHtml = scopeLoc && tp && tp.loc !== scopeLoc ? `
+    <label class="ci-move-row"><input type="checkbox" class="ci-move" data-pid="${tp.id}"${CI.noMove.has(tp.id) ? '' : ' checked'}>
+      📍 Move to ${escapeHtml(shortLocName(scopeLoc))} <span>(now in ${escapeHtml(shortLocName(tp.loc || '—'))})</span></label>` : '';
   return `
     <div class="ci-row${skipped ? ' skipped' : ''}" data-key="${u.key}">
       <div class="ci-thumbs${u.items.length > 1 ? ' multi' : ''}">${thumbs}</div>
       <div class="ci-body">
         <div class="ci-claude"><b>${conf}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note && !g ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
         ${ciTargetSelect(u)}
+        ${moveHtml}
         ${newFields}
         ${r.health ? `<div class="ci-health">${ciHealthBadge(r.health)} ${escapeHtml(r.status_one_liner || '')}</div>` : ''}
         ${changes ? `<div class="ci-chips">${changes}</div>` : ''}
@@ -3424,6 +3433,7 @@ function ciFlushInputs() {
   if (!CI || CI.phase !== 'review' || !body) return;
   body.querySelectorAll('.ci-new-name').forEach(inp => { if (CI.groups[inp.dataset.gid]) CI.groups[inp.dataset.gid].name = inp.value; });
   body.querySelectorAll('.ci-new-loc').forEach(sel => { if (CI.groups[sel.dataset.gid]) CI.groups[sel.dataset.gid].loc = sel.value; });
+  body.querySelectorAll('.ci-move').forEach(cb => { if (cb.checked) CI.noMove.delete(cb.dataset.pid); else CI.noMove.add(cb.dataset.pid); });
   body.querySelectorAll('.ci-note').forEach(inp => {
     const k = inp.dataset.key;
     if (k.startsWith('g:')) { if (CI.groups[k.slice(2)]) CI.groups[k.slice(2)].note = inp.value; }
@@ -3679,6 +3689,19 @@ async function ciSave() {
     const ok = its.filter(it => it.saved);
     if (!ok.length) continue;
 
+    // Photographed in the location this check-in is for → the plant lives there now
+    let movedFrom = null;
+    const scopeLoc = s.scope.startsWith('loc:') ? s.scope.slice(4) : null;
+    const plantNow = PLANTS.find(p => p.id === plantId);
+    if (scopeLoc && plantNow && !newIds.has(plantId) && plantNow.loc !== scopeLoc && !s.noMove.has(plantId)) {
+      const l = locationByName(scopeLoc);
+      const patch = { loc: scopeLoc };
+      if (l) patch.type = l.indoor ? 'indoor' : 'outdoor';
+      const mv = await withKey('move plant', () => sb.from('plants').update(patch).eq('id', plantId).select('id'), { expectRows: true });
+      if (mv.error) ok[0].error = 'Photo saved, but the move failed: ' + mv.error.message;
+      else { movedFrom = plantNow.loc; Object.assign(plantNow, patch); }
+    }
+
     // 3. Health / status / notes from Claude's read of this plant. When one
     //    plant got several photos, use the one Claude was surest about.
     const best = ciUnitBest({ items: ok.filter(it => it.result) });
@@ -3696,6 +3719,7 @@ async function ciSave() {
       if (r.status_one_liner) lines.push(r.status_one_liner);
       (r.changes || []).forEach(c => lines.push(`• ${c.kind.replace('_', ' ')}: ${c.detail}`));
       if (r.concern) lines.push('Action: ' + r.concern);
+      if (movedFrom) lines.push(`📍 Moved from ${movedFrom} to ${s.scope.slice(4)}.`);
       if (userNote) lines.push('You noted: ' + userNote);
       if (!newIds.has(plantId) && r.plantId && best.target !== r.plantId) lines.push(`(Claude first matched this photo to ${r.plantId}; corrected by hand.)`);
       const priorStatus = (prior.status || '').trim();
