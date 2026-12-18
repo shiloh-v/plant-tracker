@@ -101,6 +101,7 @@
   .ci-bulk-link a { color: var(--green); font-weight: 700; }
   .ci-move-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--green); margin: 6px 0 2px; cursor: pointer; }
   .ci-move-row span { font-weight: 400; color: var(--muted); }
+  .ci-box-note { font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
   .ci-date-hint { font-size: 12px; line-height: 1.45; background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
   .ci-note { width: 100%; box-sizing: border-box; font-size: 13px; }
   .ci-rep-sec li .ci-ask { margin-top: 4px; }
@@ -3219,7 +3220,20 @@ function ciTargetSelect(u) {
     ${newOpts}
     <optgroup label="${escapeHtml(ciScopeLabel(CI.scope))}">${scoped.map(opt).join('')}</optgroup>
     ${others.length ? `<optgroup label="Elsewhere">${others.map(opt).join('')}</optgroup>` : ''}
+    ${ciContainerOpts(target)}
   </select>`;
+}
+
+// Photos of a stand / planter / bed rather than one plant: target 'box:<containerId>'.
+// Containers in the check-in's location come first.
+function ciContainerOpts(target) {
+  if (!hasContainersTable || !CONTAINERS.length) return '';
+  const scopeLoc = CI.scope.startsWith('loc:') ? CI.scope.slice(4) : null;
+  const scopeSite = CI.scope.startsWith('site:') ? CI.scope.slice(5) : null;
+  const here = c => scopeLoc ? c.loc === scopeLoc : scopeSite ? locationByName(c.loc)?.site === scopeSite : false;
+  const list = CONTAINERS.slice().sort((a, b) => (here(b) - here(a)) || a.label.localeCompare(b.label));
+  return `<optgroup label="📦 It's a container (stand, planter, bed)">${list.map(c =>
+    `<option value="box:${c.id}"${target === 'box:' + c.id ? ' selected' : ''}>📦 ${escapeHtml(c.label)} — ${escapeHtml(shortLocName(c.loc || '—'))}</option>`).join('')}</optgroup>`;
 }
 
 function ciDateLabel(it) {
@@ -3261,6 +3275,8 @@ function ciUnitHtml(u) {
     </div>` : '';
   const note = g ? g.note : (u.items[0].note || '');
   const skipped = u.items[0].target === '__skip';
+  const box = u.items[0].target.startsWith('box:') ? CONTAINERS.find(c => c.id === u.items[0].target.slice(4)) : null;
+  const boxHtml = box ? `<div class="ci-box-note">📦 Saves as the photo for <b>${escapeHtml(box.label)}</b>${box.photo_ts ? ' (replaces its current one)' : ''}. No plant's health changes.${CI.items.filter(it => it.target === 'box:' + box.id).length > 1 ? ' Containers keep one photo, so only the newest of these is saved.' : ''}</div>` : '';
   // Checked into a specific location but the plant lives somewhere else → offer to move it
   const scopeLoc = CI.scope.startsWith('loc:') ? CI.scope.slice(4) : null;
   const tp = !g && !skipped ? PLANTS.find(p => p.id === u.items[0].target) : null;
@@ -3274,11 +3290,12 @@ function ciUnitHtml(u) {
         <div class="ci-claude"><b>${conf}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note && !g ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
         ${ciTargetSelect(u)}
         ${moveHtml}
+        ${boxHtml}
         ${newFields}
-        ${r.health ? `<div class="ci-health">${ciHealthBadge(r.health)} ${escapeHtml(r.status_one_liner || '')}</div>` : ''}
-        ${changes ? `<div class="ci-chips">${changes}</div>` : ''}
-        ${r.concern ? `<div class="ci-concern">⚠ ${escapeHtml(r.concern)}</div>` : ''}
-        ${skipped ? '' : `<input class="ci-note loc-input" data-key="${u.key}" value="${escapeHtml(note)}" placeholder="💬 Note or question for Claude (optional)">`}
+        ${r.health && !box ? `<div class="ci-health">${ciHealthBadge(r.health)} ${escapeHtml(r.status_one_liner || '')}</div>` : ''}
+        ${changes && !box ? `<div class="ci-chips">${changes}</div>` : ''}
+        ${r.concern && !box ? `<div class="ci-concern">⚠ ${escapeHtml(r.concern)}</div>` : ''}
+        ${skipped ? '' : `<input class="ci-note loc-input" data-key="${u.key}" value="${escapeHtml(note)}" placeholder="${box ? '📝 Note for this container (optional)' : '💬 Note or question for Claude (optional)'}">`}
         ${u.items.filter(it => it.error).map(it => `<div class="ci-concern">✗ ${escapeHtml(it.error)}</div>`).join('')}
       </div>
     </div>`;
@@ -3321,7 +3338,14 @@ function ciReportText(rep, meta) {
 
 function ciSavingCount() { return CI.items.filter(it => it.target !== '__skip').length; }
 function ciPlantCount() {
-  return new Set(CI.items.filter(it => it.target !== '__skip').map(it => it.target)).size;
+  return new Set(CI.items.filter(it => it.target !== '__skip' && !it.target.startsWith('box:')).map(it => it.target)).size;
+}
+function ciBoxCount() {
+  return new Set(CI.items.filter(it => it.target.startsWith('box:')).map(it => it.target)).size;
+}
+function ciSaveLabel() {
+  const n = ciPlantCount(), b = ciBoxCount();
+  return `Save ${ciSavingCount()} photo${ciSavingCount() === 1 ? '' : 's'}${n ? ' · ' + n + ' plant' + (n === 1 ? '' : 's') : ''}${b ? ' · ' + b + ' container' + (b === 1 ? '' : 's') : ''}`;
 }
 
 function renderCheckin() {
@@ -3339,7 +3363,7 @@ function renderCheckin() {
       <input type="file" id="ci-files" accept="image/*" multiple style="display:none">
       <button id="ci-pick" class="ci-big-btn">📷 Choose photos</button>
       ${s.error ? `<div class="ci-concern" style="margin-top:10px">✗ ${escapeHtml(s.error)}</div>` : ''}
-      <div class="ci-bulk-link">Uploading old photos, or photos of pots and planters? <a href="photo-upload.html">Use bulk upload</a> — it files them by date without changing anyone's health.</div>
+      <div class="ci-bulk-link">Photo of a stand or planter? Add it here and pick 📦 under the photo. Uploading old photos, or empty pots? <a href="photo-upload.html">Use bulk upload</a> — it files them by date without changing anyone's health.</div>
       ${last ? `<button id="ci-last" class="loc-btn" style="margin-top:14px">📄 Last report · ${escapeHtml(new Date(last.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</button>` : ''}`;
     document.getElementById('ci-scope').onchange = e => { s.scope = e.target.value; };
     document.getElementById('ci-pick').onclick = () => document.getElementById('ci-files').click();
@@ -3364,7 +3388,7 @@ function renderCheckin() {
     const sure = units.filter(u => !ciUnitNeedsReview(u));
     const newCount = units.filter(u => u.gid).length;
     sub.textContent = `${s.items.length} photos · ${sure.length} matched for sure${review.length ? ' · ' + review.length + ' to check' : ''}${newCount ? ' · ' + newCount + ' new plant' + (newCount === 1 ? '' : 's') : ''}`;
-    const noDate = s.items.filter(it => !it.ts && it.target !== '__skip').length;
+    const noDate = s.items.filter(it => !it.ts && it.target !== '__skip' && !it.target.startsWith('box:')).length;
     const dateHint = noDate
       ? `<div class="ci-date-hint">📅 ${noDate} of these photos ${noDate === 1 ? 'has' : 'have'} no date inside ${noDate === 1 ? 'it' : 'them'} (your phone may have removed it). When you save, you'll pick one date for ${noDate === 1 ? 'it' : 'them'}.</div>` : '';
     body.innerHTML = `
@@ -3373,7 +3397,7 @@ function renderCheckin() {
       ${sure.length ? `<details class="ci-sure"${(review.length && !s.sureOpen) ? '' : ' open'}><summary class="ci-sec-h">✓ Matched (${sure.length}) — tap to look over</summary>${sure.map(ciUnitHtml).join('')}</details>` : ''}
       <div class="ci-footer">
         <button id="ci-cancel" class="loc-btn">Discard</button>
-        <button id="ci-save" class="ci-big-btn" style="flex:1"${ciSavingCount() ? '' : ' disabled'}>Save ${ciSavingCount()} photos · ${ciPlantCount()} plants</button>
+        <button id="ci-save" class="ci-big-btn" style="flex:1"${ciSavingCount() ? '' : ' disabled'}>${ciSaveLabel()}</button>
       </div>
       <div class="ci-hint" style="text-align:center;margin-top:6px">Matching cost ≈ $${ciCostUSD().toFixed(2)}</div>`;
     scroller.scrollTop = keepScroll;
@@ -3620,7 +3644,8 @@ async function ciStart(files) {
 async function ciSave() {
   ciFlushInputs();
   const s = CI;
-  const todo = s.items.filter(it => it.target !== '__skip');
+  const boxItems = s.items.filter(it => it.target.startsWith('box:'));
+  const todo = s.items.filter(it => it.target !== '__skip' && !it.target.startsWith('box:'));
   const gids = [...new Set(todo.filter(it => it.target.startsWith('new:')).map(it => it.target.slice(4)))];
   for (const gid of gids) {
     if (!(s.groups[gid].name || '').trim()) { alert('Give each new plant a name (a guess like “Caladium?” is fine), or skip it.'); return; }
@@ -3639,8 +3664,39 @@ async function ciSave() {
   if (!plantKey && !(await promptPassphrase('Enter your passphrase to save the check-in.'))) return;
   s.phase = 'saving';
   s.progressTitle = 'Saving…';
-  s.done = 0; s.total = todo.length;
+  s.done = 0; s.total = todo.length + boxItems.length;
   renderCheckin();
+
+  // 0. Container photos — one photo per container (the newest), plus any note
+  const boxIds = [...new Set(boxItems.map(it => it.target.slice(4)))];
+  for (const cid of boxIds) {
+    const its = boxItems.filter(it => it.target === 'box:' + cid);
+    const pick = its.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+    s.progressText = `Uploading ${s.done + 1} of ${s.total}`;
+    renderCheckin();
+    try {
+      const blob = await compress(pick.file);
+      const up = await withKey('upload container photo', () =>
+        sb.storage.from(BUCKET).upload(`containers/${cid}.jpg`, blob, { contentType: 'image/jpeg', upsert: true }));
+      if (up.error) throw new Error(up.error.message || 'Upload failed');
+      const c = CONTAINERS.find(x => x.id === cid);
+      const patch = { photo_ts: Date.now() };
+      const note = its.map(it => (it.note || '').trim()).filter(Boolean).join(' / ');
+      if (note) {
+        const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        patch.notes = (c?.notes ? c.notes + '\n\n' : '') + `[${today}] ${note}`;
+      }
+      const upd = await withKey('record container photo', () =>
+        sb.from('containers').update(patch).eq('id', cid).select(), { expectRows: true });
+      if (upd.error) throw new Error(upd.error.message);
+      if (c) Object.assign(c, patch);
+      its.forEach(it => { it.saved = true; });
+      if (its.length > 1) its.filter(it => it !== pick).forEach(it => { it.note = ''; });
+    } catch (e) {
+      its.forEach(it => { it.error = 'Container photo didn’t save: ' + e.message; });
+    }
+    s.done += its.length;
+  }
 
   // Notes the owner left, per final plant id (filled in below)
   const notesFor = {};
