@@ -3061,22 +3061,51 @@ function ciScopeOptions() {
   const opts = [{ value: 'all', label: 'Everywhere' }];
   allSites().forEach(s => opts.push({ value: 'site:' + s, label: s + ' (all of it)' }));
   allLocationNames().forEach(n => opts.push({ value: 'loc:' + n, label: n }));
+  if (hasContainersTable) CONTAINERS.slice().sort((a, b) => a.label.localeCompare(b.label))
+    .forEach(c => opts.push({ value: 'box:' + c.id, label: `📦 ${c.label} (${shortLocName(c.loc || '—')})` }));
   return opts;
+}
+// Checking in from a container ('box:<id>'): matched plants go onto it, in its room.
+function ciScopeBox(scope) {
+  return scope && scope.startsWith('box:') ? CONTAINERS.find(c => c.id === scope.slice(4)) || null : null;
+}
+// The room a check-in moves plants to (a location, or a container's room), else null
+function ciScopeLoc(scope) {
+  if (scope.startsWith('loc:')) return scope.slice(4);
+  return ciScopeBox(scope)?.loc || null;
 }
 function ciScopeLabel(scope) {
   if (scope === 'all') return 'all plants';
+  const box = ciScopeBox(scope);
+  if (box) return '📦 ' + box.label;
+  if (scope.startsWith('box:')) return 'all plants';
   return scope.replace(/^(site|loc):/, '');
+}
+// Fuller wording for Claude
+function ciScopeLabelForClaude(scope) {
+  const box = ciScopeBox(scope);
+  return box ? `the ${box.label} (a ${box.kind || 'container'} in ${box.loc || 'the house'}) and the rest of that room` : ciScopeLabel(scope);
+}
+// A plant would move: to another room, or (from a container) onto that container
+function ciNeedsMove(p, scope) {
+  const loc = ciScopeLoc(scope), box = ciScopeBox(scope);
+  if (!loc && !box) return false;
+  return (loc && p.loc !== loc) || (box && p.container_id !== box.id);
 }
 function ciPlantsInScope(scope) {
   const active = PLANTS.filter(isActive);
   if (scope === 'all') return active;
   if (scope.startsWith('loc:')) return active.filter(p => p.loc === scope.slice(4));
+  if (scope.startsWith('box:')) {
+    const box = ciScopeBox(scope);
+    return box ? active.filter(p => p.container_id === box.id || p.loc === box.loc) : active;
+  }
   const site = scope.slice(5);
   const names = new Set(activeLocations().filter(l => (l.site || l.name) === site).map(l => l.name));
   return active.filter(p => names.has(p.loc));
 }
 function ciDefaultNewLoc(scope) {
-  if (scope.startsWith('loc:')) return scope.slice(4);
+  if (ciScopeLoc(scope)) return ciScopeLoc(scope);
   if (scope.startsWith('site:')) {
     const l = activeLocations().find(l => (l.site || l.name) === scope.slice(5));
     if (l) return l.name;
@@ -3228,9 +3257,10 @@ function ciTargetSelect(u) {
 // Containers in the check-in's location come first.
 function ciContainerOpts(target) {
   if (!hasContainersTable || !CONTAINERS.length) return '';
-  const scopeLoc = CI.scope.startsWith('loc:') ? CI.scope.slice(4) : null;
+  const scopeLoc = ciScopeLoc(CI.scope);
   const scopeSite = CI.scope.startsWith('site:') ? CI.scope.slice(5) : null;
-  const here = c => scopeLoc ? c.loc === scopeLoc : scopeSite ? locationByName(c.loc)?.site === scopeSite : false;
+  const scopeBox = ciScopeBox(CI.scope);
+  const here = c => (scopeBox?.id === c.id ? 2 : 0) + (scopeLoc ? c.loc === scopeLoc : scopeSite ? locationByName(c.loc)?.site === scopeSite : false);
   const list = CONTAINERS.slice().sort((a, b) => (here(b) - here(a)) || a.label.localeCompare(b.label));
   return `<optgroup label="📦 It's a container (stand, planter, bed)">${list.map(c =>
     `<option value="box:${c.id}"${target === 'box:' + c.id ? ' selected' : ''}>📦 ${escapeHtml(c.label)} — ${escapeHtml(shortLocName(c.loc || '—'))}</option>`).join('')}</optgroup>`;
@@ -3279,11 +3309,15 @@ function ciUnitHtml(u) {
   const box = u.items[0].target.startsWith('box:') ? CONTAINERS.find(c => c.id === u.items[0].target.slice(4)) : null;
   const boxHtml = box ? `<div class="ci-box-note">📦 Saves as the photo for <b>${escapeHtml(box.label)}</b>${box.photo_ts ? ' (replaces its current one)' : ''}. No plant's health changes.${CI.items.filter(it => it.target === 'box:' + box.id).length > 1 ? ' Containers keep one photo, so only the newest of these is saved.' : ''}</div>` : '';
   // Checked into a specific location but the plant lives somewhere else → offer to move it
-  const scopeLoc = CI.scope.startsWith('loc:') ? CI.scope.slice(4) : null;
+  const scopeLoc = ciScopeLoc(CI.scope);
+  const scopeBox = ciScopeBox(CI.scope);
   const tp = !g && !skipped ? PLANTS.find(p => p.id === u.items[0].target) : null;
-  const moveHtml = scopeLoc && tp && tp.loc !== scopeLoc ? `
+  const tpBox = tp?.container_id ? CONTAINERS.find(c => c.id === tp.container_id) : null;
+  const moveHtml = tp && ciNeedsMove(tp, CI.scope) ? `
     <label class="ci-move-row"><input type="checkbox" class="ci-move" data-pid="${tp.id}"${CI.noMove.has(tp.id) ? '' : ' checked'}>
-      📍 Move to ${escapeHtml(shortLocName(scopeLoc))} <span>(now in ${escapeHtml(shortLocName(tp.loc || '—'))}${ciLeavesContainer(tp, scopeLoc) ? ', on ' + escapeHtml(ciLeavesContainer(tp, scopeLoc).label) + ' — takes it off' : ''})</span></label>` : '';
+      ${scopeBox
+        ? `📦 Put on ${escapeHtml(scopeBox.label)} <span>(now ${tpBox ? 'on ' + escapeHtml(tpBox.label) + ', ' : ''}in ${escapeHtml(shortLocName(tp.loc || '—'))})</span>`
+        : `📍 Move to ${escapeHtml(shortLocName(scopeLoc))} <span>(now in ${escapeHtml(shortLocName(tp.loc || '—'))}${ciLeavesContainer(tp, scopeLoc) ? ', on ' + escapeHtml(ciLeavesContainer(tp, scopeLoc).label) + ' — takes it off' : ''})</span>`}</label>` : '';
   return `
     <div class="ci-row${skipped ? ' skipped' : ''}" data-key="${u.key}">
       <div class="ci-thumbs${u.items.length > 1 ? ' multi' : ''}">${thumbs}</div>
@@ -3360,7 +3394,7 @@ function renderCheckin() {
       <label class="field-label" for="ci-scope">Where are these photos from?</label>
       <select id="ci-scope" class="loc-input" style="width:100%;margin-bottom:6px">${ciScopeOptions().map(o =>
         `<option value="${escapeHtml(o.value)}"${o.value === s.scope ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>
-      <div class="ci-hint">Narrowing this makes matching faster and more accurate. Photos of plants from elsewhere still work.</div>
+      <div class="ci-hint">Narrowing this makes matching faster and more accurate. Photos of plants from elsewhere still work. Pick a 📦 container to put the plants you photograph onto it.</div>
       <input type="file" id="ci-files" accept="image/*" multiple style="display:none">
       <button id="ci-pick" class="ci-big-btn">📷 Choose photos</button>
       ${s.error ? `<div class="ci-concern" style="margin-top:10px">✗ ${escapeHtml(s.error)}</div>` : ''}
@@ -3392,8 +3426,11 @@ function renderCheckin() {
     const noDate = s.items.filter(it => !it.ts && it.target !== '__skip' && !it.target.startsWith('box:')).length;
     const dateHint = noDate
       ? `<div class="ci-date-hint">📅 ${noDate} of these photos ${noDate === 1 ? 'has' : 'have'} no date inside ${noDate === 1 ? 'it' : 'them'} (your phone may have removed it). When you save, you'll pick one date for ${noDate === 1 ? 'it' : 'them'}.</div>` : '';
+    const scopeBox = ciScopeBox(s.scope);
+    const boxHint = scopeBox ? `<div class="ci-hint" style="margin-bottom:8px">📦 Plants you photographed go onto the <b>${escapeHtml(scopeBox.label)}</b> when you save. Untick “Put on ${escapeHtml(scopeBox.label)}” under a photo to leave that plant where it is.</div>` : '';
     body.innerHTML = `
       ${dateHint}
+      ${boxHint}
       ${review.length ? `<div class="ci-sec-h">👀 Check these (${review.length})</div><div class="ci-hint">Photos of the same new plant are grouped — tap ✕ on a photo if it doesn't belong, or pick “Same as new: …” to join two. Leave a 💬 note or question and Claude answers it in the report.</div>${review.map(ciUnitHtml).join('')}` : ''}
       ${sure.length ? `<details class="ci-sure"${(review.length && !s.sureOpen) ? '' : ' open'}><summary class="ci-sec-h">✓ Matched (${sure.length}) — tap to look over</summary>${sure.map(ciUnitHtml).join('')}</details>` : ''}
       <div class="ci-footer">
@@ -3586,7 +3623,7 @@ async function ciStart(files) {
       const batch = batches[next++];
       try {
         const data = await ciPost({
-          mode: 'assess', scopeLabel: ciScopeLabel(s.scope), references: refs, containers: boxRefs,
+          mode: 'assess', scopeLabel: ciScopeLabelForClaude(s.scope), references: refs, containers: boxRefs,
           photos: batch.map(it => ({ uid: it.uid, dataUrl: it.thumb })),
         });
         ciAddUsage(data.usage);
@@ -3728,6 +3765,9 @@ async function ciSave() {
     const row = { id, name: g.name.trim(), sci: null, type, loc, toxic: false, archived_at: null,
       sort_order: PLANTS.length, created_at: new Date().toISOString(),
       status: best?.result?.status_one_liner || null };
+    // Checking in from a container: a new plant in that container's room starts on it
+    const scopeBox = ciScopeBox(s.scope);
+    if (hasContainersTable && scopeBox && loc === scopeBox.loc) row.container_id = scopeBox.id;
     const res = await withKey('add plant', () => sb.from('plants').insert(row).select(), { expectRows: true });
     if (res.error) {
       members.forEach(it => { it.error = 'Couldn’t add plant: ' + res.error.message; it.target = '__skip'; });
@@ -3765,17 +3805,25 @@ async function ciSave() {
     if (!ok.length) continue;
 
     // Photographed in the location this check-in is for → the plant lives there now
-    let movedFrom = null;
-    const scopeLoc = s.scope.startsWith('loc:') ? s.scope.slice(4) : null;
+    let moveLine = null;
+    const scopeLoc = ciScopeLoc(s.scope);
+    const scopeBox = ciScopeBox(s.scope);
     const plantNow = PLANTS.find(p => p.id === plantId);
-    if (scopeLoc && plantNow && !newIds.has(plantId) && plantNow.loc !== scopeLoc && !s.noMove.has(plantId)) {
+    if (plantNow && !newIds.has(plantId) && ciNeedsMove(plantNow, s.scope) && !s.noMove.has(plantId)) {
       const l = locationByName(scopeLoc);
-      const patch = { loc: scopeLoc };
+      const patch = scopeLoc ? { loc: scopeLoc } : {};
       if (l) patch.type = l.indoor ? 'indoor' : 'outdoor';
-      if (ciLeavesContainer(plantNow, scopeLoc)) patch.container_id = null;
+      if (scopeBox) patch.container_id = scopeBox.id;
+      else if (ciLeavesContainer(plantNow, scopeLoc)) patch.container_id = null;
+      const oldBox = plantNow.container_id ? CONTAINERS.find(c => c.id === plantNow.container_id) : null;
       const mv = await withKey('move plant', () => sb.from('plants').update(patch).eq('id', plantId).select('id'), { expectRows: true });
       if (mv.error) ok[0].error = 'Photo saved, but the move failed: ' + mv.error.message;
-      else { movedFrom = plantNow.loc; Object.assign(plantNow, patch); }
+      else {
+        moveLine = scopeBox
+          ? `📦 Put on ${scopeBox.label}` + (oldBox ? ` (was on ${oldBox.label})` : '') + (plantNow.loc !== scopeLoc ? ` — moved from ${plantNow.loc || 'nowhere'} to ${scopeLoc}.` : '.')
+          : `📍 Moved from ${plantNow.loc} to ${scopeLoc}.`;
+        Object.assign(plantNow, patch);
+      }
     }
 
     // 3. Health / status / notes from Claude's read of this plant. When one
@@ -3795,7 +3843,7 @@ async function ciSave() {
       if (r.status_one_liner) lines.push(r.status_one_liner);
       (r.changes || []).forEach(c => lines.push(`• ${c.kind.replace('_', ' ')}: ${c.detail}`));
       if (r.concern) lines.push('Action: ' + r.concern);
-      if (movedFrom) lines.push(`📍 Moved from ${movedFrom} to ${s.scope.slice(4)}.`);
+      if (moveLine) lines.push(moveLine);
       if (userNote) lines.push('You noted: ' + userNote);
       if (!newIds.has(plantId) && r.plantId && best.target !== r.plantId) lines.push(`(Claude first matched this photo to ${r.plantId}; corrected by hand.)`);
       const priorStatus = (prior.status || '').trim();
@@ -3826,13 +3874,14 @@ async function ciSave() {
   s.progressText = '';
   renderCheckin();
   const photographed = new Set(Object.keys(byPlant));
-  const notPhotographed = (s.scopePlants || []).filter(p => !photographed.has(p.id) && !p.container_id).map(p => p.name + (p.sub ? ' (' + p.sub + ')' : ''));
+  const scopeBoxR = ciScopeBox(s.scope);
+  const notPhotographed = (s.scopePlants || []).filter(p => !photographed.has(p.id) && (!p.container_id || p.container_id === scopeBoxR?.id)).map(p => p.name + (p.sub ? ' (' + p.sub + ')' : ''));
   const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   s.reportMeta = `${dateStr} · ${ciScopeLabel(s.scope)} · ${s.items.filter(it => it.saved).length} photos`;
   if (saved.length) {
     try {
       const data = await ciPost({
-        mode: 'report', scopeLabel: ciScopeLabel(s.scope), results: saved, notPhotographed, notePhotos,
+        mode: 'report', scopeLabel: ciScopeLabelForClaude(s.scope), results: saved, notPhotographed, notePhotos,
         season: isWinterRest() ? 'winter — outdoor plants are dormant, indoor plants grow slowly' : '',
       });
       ciAddUsage(data.usage);
