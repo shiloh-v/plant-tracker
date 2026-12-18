@@ -3245,15 +3245,31 @@ function ciNewGroup(name, loc) {
   return gid;
 }
 function ciUnits() {
-  const units = [], byGid = {};
+  const units = [], byGid = {}, byPlant = {};
   for (const it of CI.items) {
     if (it.target.startsWith('new:')) {
       const gid = it.target.slice(4);
       if (!byGid[gid]) { byGid[gid] = { key: 'g:' + gid, gid, items: [] }; units.push(byGid[gid]); }
       byGid[gid].items.push(it);
+    } else if (it.target !== '__skip' && !it.target.startsWith('box:')) {
+      // Several photos of the same plant → one row
+      const pid = it.target;
+      if (!byPlant[pid]) { byPlant[pid] = { key: 'p:' + pid, pid, items: [] }; units.push(byPlant[pid]); }
+      byPlant[pid].items.push(it);
     } else units.push({ key: 'u:' + it.uid, items: [it] });
   }
   return units;
+}
+// The photos behind a review row's key ('g:<gid>', 'p:<plantId>' or 'u:<uid>')
+function ciItemsForKey(key) {
+  if (key.startsWith('g:')) return CI.items.filter(it => it.target === 'new:' + key.slice(2));
+  if (key.startsWith('p:')) return CI.items.filter(it => it.target === key.slice(2));
+  return CI.items.filter(it => it.uid === +key.slice(2));
+}
+// A row's note lives on its first photo; any others are folded in
+function ciSetRowNote(key, value) {
+  if (key.startsWith('g:')) { if (CI.groups[key.slice(2)]) CI.groups[key.slice(2)].note = value; return; }
+  ciItemsForKey(key).forEach((it, i) => { it.note = i === 0 ? value : ''; });
 }
 function ciUnitNeedsReview(u) { return !!u.gid || u.items.some(ciNeedsReview); }
 function ciUnitBest(u) {
@@ -3322,13 +3338,14 @@ function ciUnitHtml(u) {
     : r.kind === 'container' ? '📦 Looks like a container'
     : r.kind === 'not_a_plant' ? '🚫 Not a plant'
     : !r.plantId ? '❓ No match' : ({ high: '✓ Sure', medium: '🤔 Probably', low: '❓ Guess' }[r.confidence] || '');
+  const nPhotos = !g && u.items.length > 1 ? ` · ${u.items.length} photos` : '';
   const changes = (r.changes || []).map(c =>
     `<span class="ci-chip" title="${escapeHtml(c.detail)}">${CI_CHANGE_ICON[c.kind] || '•'} ${escapeHtml(c.detail)}</span>`).join('');
   const thumbs = u.items.map(it => `
     <div class="ci-thumb-wrap">
       <img src="${it.thumb}" alt="" class="ci-thumb" data-uid="${it.uid}">
       ${ciDateLabel(it)}
-      ${u.items.length > 1 ? `<button class="ci-split" data-uid="${it.uid}" title="Not the same plant — split off">✕</button>` : ''}
+      ${u.items.length > 1 ? `<button class="ci-split" data-uid="${it.uid}" title="${g ? 'Not the same plant — split off' : 'Not this plant — take this photo out'}">✕</button>` : ''}
     </div>`).join('');
   const newFields = g ? `
     <div class="ci-new">
@@ -3336,7 +3353,7 @@ function ciUnitHtml(u) {
       <select class="ci-new-loc loc-input" data-gid="${u.gid}">${allLocationNames().map(n =>
         `<option${n === g.loc ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
     </div>` : '';
-  const note = g ? g.note : (u.items[0].note || '');
+  const note = g ? g.note : u.items.map(it => (it.note || '').trim()).filter(Boolean).join(' / ');
   const skipped = u.items[0].target === '__skip';
   const box = u.items[0].target.startsWith('box:') ? CONTAINERS.find(c => c.id === u.items[0].target.slice(4)) : null;
   const boxHtml = box ? `<div class="ci-box-note">📦 Saves as the photo for <b>${escapeHtml(box.label)}</b>${box.photo_ts ? ' (replaces its current one)' : ''}. No plant's health changes.${CI.items.filter(it => it.target === 'box:' + box.id).length > 1 ? ' Containers keep one photo, so only the newest of these is saved.' : ''}</div>` : '';
@@ -3354,7 +3371,7 @@ function ciUnitHtml(u) {
     <div class="ci-row${skipped ? ' skipped' : ''}" data-key="${u.key}">
       <div class="ci-thumbs${u.items.length > 1 ? ' multi' : ''}">${thumbs}</div>
       <div class="ci-body">
-        <div class="ci-claude"><b>${conf}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note && !g ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
+        <div class="ci-claude"><b>${conf}${nPhotos}</b>${r.species_guess ? ' · ' + escapeHtml(r.species_guess) : ''}${r.match_note && !g ? ` <span>— ${escapeHtml(r.match_note)}</span>` : ''}</div>
         ${ciTargetSelect(u)}
         ${moveHtml}
         ${boxHtml}
@@ -3477,17 +3494,18 @@ function renderCheckin() {
     body.querySelectorAll('.ci-split').forEach(b => b.onclick = () => {
       ciFlushInputs();
       const it = s.items.find(x => x.uid === +b.dataset.uid);
-      const g = s.groups[it.target.slice(4)];
-      it.target = 'new:' + ciNewGroup(it.result?.species_guess || g?.name || '', g?.loc);
+      if (it.target.startsWith('new:')) {
+        const g = s.groups[it.target.slice(4)];
+        it.target = 'new:' + ciNewGroup(it.result?.species_guess || g?.name || '', g?.loc);
+      } else {
+        it.note = '';
+        it.target = '__skip';   // shows as its own row — pick the right plant there
+      }
       renderCheckin();
     });
     body.querySelectorAll('.ci-new-name').forEach(inp => inp.oninput = () => { s.groups[inp.dataset.gid].name = inp.value; });
     body.querySelectorAll('.ci-new-loc').forEach(sel => sel.onchange = () => { s.groups[sel.dataset.gid].loc = sel.value; });
-    body.querySelectorAll('.ci-note').forEach(inp => inp.oninput = () => {
-      const k = inp.dataset.key;
-      if (k.startsWith('g:')) s.groups[k.slice(2)].note = inp.value;
-      else s.items.find(x => x.uid === +k.slice(2)).note = inp.value;
-    });
+    body.querySelectorAll('.ci-note').forEach(inp => inp.oninput = () => ciSetRowNote(inp.dataset.key, inp.value));
     body.querySelectorAll('.ci-thumb').forEach(img => img.onclick = () => {
       const it = s.items.find(x => x.uid === +img.dataset.uid);
       const w = window.open();
@@ -3534,27 +3552,21 @@ function ciFlushInputs() {
   body.querySelectorAll('.ci-new-name').forEach(inp => { if (CI.groups[inp.dataset.gid]) CI.groups[inp.dataset.gid].name = inp.value; });
   body.querySelectorAll('.ci-new-loc').forEach(sel => { if (CI.groups[sel.dataset.gid]) CI.groups[sel.dataset.gid].loc = sel.value; });
   body.querySelectorAll('.ci-move').forEach(cb => { if (cb.checked) CI.noMove.delete(cb.dataset.pid); else CI.noMove.add(cb.dataset.pid); });
-  body.querySelectorAll('.ci-note').forEach(inp => {
-    const k = inp.dataset.key;
-    if (k.startsWith('g:')) { if (CI.groups[k.slice(2)]) CI.groups[k.slice(2)].note = inp.value; }
-    else { const it = CI.items.find(x => x.uid === +k.slice(2)); if (it) it.note = inp.value; }
-  });
+  body.querySelectorAll('.ci-note').forEach(inp => ciSetRowNote(inp.dataset.key, inp.value));
 }
 
 function ciRetarget(key, value) {
   ciFlushInputs();
   const s = CI;
   const fromGid = key.startsWith('g:') ? key.slice(2) : null;
-  const items = fromGid
-    ? s.items.filter(it => it.target === 'new:' + fromGid)
-    : [s.items.find(it => it.uid === +key.slice(2))];
-  const note = (fromGid ? s.groups[fromGid].note : items[0].note || '').trim();
+  const items = ciItemsForKey(key);
+  const note = (fromGid ? s.groups[fromGid].note : items.map(it => (it.note || '').trim()).filter(Boolean).join(' / ')).trim();
   if (fromGid) {
     s.groups[fromGid].note = '';
     // Remember the name/location so switching back to "New plant" restores them
     items.forEach(it => { it.lastNewName = s.groups[fromGid].name; it.lastNewLoc = s.groups[fromGid].loc; });
   } else {
-    items[0].note = '';
+    items.forEach(it => { it.note = ''; });
   }
   if (value === '__new') {
     const it = items[0];
