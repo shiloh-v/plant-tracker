@@ -723,6 +723,7 @@ let hasCategoryCol = false;  // plants.category ("Group" in the UI), migration 0
 let catFilter = 'all';
 let selectedId = null;
 let tab = 'today';   // dashboard view — daily check-in is the primary landing
+let openContainerId = null;  // container modal currently open
 let locFilter = 'all';   // 'all' | 'site:<site>' | a location name
 let sortBy = localStorage.getItem('sortBy') || 'name';
 let selectMode = false;
@@ -1588,6 +1589,8 @@ function renderAnalyzeStaleBtn(visiblePlants) {
 }
 
 function renderGrid() {
+  // An open container stays current (e.g. a plant archived from inside it)
+  if (openContainerId && !document.getElementById('container-overlay').classList.contains('hidden')) renderContainerModal();
   renderLocPills();
   renderAttentionBadge();
   renderTodayBadge();
@@ -2407,10 +2410,15 @@ function renderCareSection(id) {
   }
 }
 
+// A plant opened from inside a container goes back to that container when closed.
+let returnToContainerId = null;
 function closeModal() {
   document.getElementById('overlay').classList.add('hidden');
   document.body.style.overflow = '';
   selectedId = null;
+  const back = returnToContainerId;
+  returnToContainerId = null;
+  if (back && CONTAINERS.some(c => c.id === back)) openContainerModal(back);
 }
 
 function setEditMode(on) {
@@ -5770,7 +5778,6 @@ document.getElementById('pots-overlay').addEventListener('click', e => {
 });
 
 // ── Container detail modal ──────────────────────────────────────────────────
-let openContainerId = null;
 
 function openContainerModal(containerId) {
   openContainerId = containerId;
@@ -5905,8 +5912,10 @@ function renderContainerModal() {
   });
   document.querySelectorAll('.container-child').forEach(el => {
     el.addEventListener('click', () => {
+      const cid = c.id;
       closeContainerModal();
       openModal(el.dataset.plantId);
+      returnToContainerId = cid;
     });
   });
   const photoBtn = document.getElementById('container-photo-add');
