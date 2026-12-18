@@ -7,6 +7,9 @@
 //     reference thumbnail each, when one exists). For every photo Claude
 //     returns: which plant it is (or that it's new), how it looks now, and
 //     what changed vs. the reference (repotted, moved, new growth, decline…).
+//     Optional `containers` (stands, planters, beds holding several plants):
+//     a photo that mainly shows one of those comes back as kind 'container'
+//     with its containerId, so the app files it as that container's photo.
 //
 //   mode: 'group' — the photos Claude thought were new plants. Returns which
 //     of them show the same individual plant (several angles of one pot), so
@@ -39,7 +42,8 @@ const ASSESS_SCHEMA = {
           uid:            { type: 'integer' },
           plantId:        { type: ['string', 'null'], description: 'Matched Plant ID, or null if no confident match / a new plant / not a plant.' },
           confidence:     { type: 'string', enum: ['high', 'medium', 'low', 'none'] },
-          kind:           { type: 'string', enum: ['existing', 'new_plant', 'not_a_plant'] },
+          kind:           { type: 'string', enum: ['existing', 'new_plant', 'container', 'not_a_plant'] },
+          containerId:    { type: ['string', 'null'], description: "For kind 'container': the matched Container ID. Null otherwise." },
           match_note:     { type: 'string', description: 'One short sentence: the visual cue behind the match (or why there is none).' },
           species_guess:  { type: 'string', description: 'Common name of what is visible. For new plants this becomes the suggested name.' },
           health:         { type: 'string', enum: HEALTH_VALUES },
@@ -59,7 +63,7 @@ const ASSESS_SCHEMA = {
           },
           concern: { type: 'string', description: 'If something needs action, one short sentence naming the issue and the fix. Empty string otherwise.' },
         },
-        required: ['uid', 'plantId', 'confidence', 'kind', 'match_note', 'species_guess', 'health', 'status_one_liner', 'changes', 'concern'],
+        required: ['uid', 'plantId', 'containerId', 'confidence', 'kind', 'match_note', 'species_guess', 'health', 'status_one_liner', 'changes', 'concern'],
         additionalProperties: false,
       },
     },
@@ -157,6 +161,7 @@ async function callClaude(params) {
 
 async function assess(body) {
   const { photos, references, scopeLabel } = body;
+  const containers = Array.isArray(body.containers) ? body.containers : [];
   if (!Array.isArray(photos) || photos.length === 0) throw Object.assign(new Error('photos required'), { http: 400 });
   if (!Array.isArray(references) || references.length === 0) throw Object.assign(new Error('references required'), { http: 400 });
 
@@ -171,6 +176,20 @@ async function assess(body) {
     refContent.push({ type: 'text', text: plantLine(r) });
     if (r.dataUrl) refContent.push(imgBlock(r.dataUrl));
   }
+  if (containers.length) {
+    refContent.push({
+      type: 'text',
+      text: "\nThe owner's containers: stands, planters and beds that each hold several plants. A reference photo follows when one exists.",
+    });
+    for (const c of containers) {
+      const bits = [`Container ID: ${c.id} — ${c.label}`];
+      if (c.kind) bits.push(c.kind);
+      if (c.loc) bits.push(`location: ${c.loc}`);
+      if (Array.isArray(c.plants) && c.plants.length) bits.push(`holds: ${c.plants.slice(0, 15).join(', ')}`);
+      refContent.push({ type: 'text', text: bits.join(' · ') });
+      if (c.dataUrl) refContent.push(imgBlock(c.dataUrl));
+    }
+  }
   refContent[refContent.length - 1].cache_control = { type: 'ephemeral' };
 
   const photoContent = [{
@@ -181,7 +200,11 @@ async function assess(body) {
       'Plants grow and get repotted, so a different pot or a bigger plant can still be a match. ' +
       'confidence: high = clearly that plant; medium = probable; low = a guess; none = no match. ' +
       'If two owned plants look alike (e.g. two of the same species), only say high when a distinguishing cue (pot, location, size) settles it.\n' +
-      '2. kind: existing (matches an owned plant), new_plant (a plant not in the list — set plantId null), or not_a_plant.\n' +
+      '2. kind: existing (matches an owned plant), new_plant (a plant not in the list — set plantId null), ' +
+      (containers.length
+        ? 'container (the photo is mainly of one of the containers above — the whole stand, planter or bed with several of its plants, not a close-up of one plant; set containerId and plantId null), '
+        : '') +
+      'or not_a_plant. containerId is null unless kind is container.\n' +
       '3. Describe the plant as it looks now (health + status_one_liner).\n' +
       '4. List visible changes vs. its reference photo: repotted (different pot), moved (clearly different spot), new_growth, flowering, fruiting, decline, pests, pruned, other.\n' +
       '5. concern: one short sentence only if something needs doing; otherwise an empty string.\n' +

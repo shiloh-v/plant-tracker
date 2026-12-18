@@ -3257,6 +3257,7 @@ function ciUnitHtml(u) {
   const g = u.gid ? CI.groups[u.gid] : null;
   const conf = g ? `🆕 New plant${u.items.length > 1 ? ' · ' + u.items.length + ' photos' : ''}`
     : r.kind === 'new_plant' ? '🆕 Looks new'
+    : r.kind === 'container' ? '📦 Looks like a container'
     : r.kind === 'not_a_plant' ? '🚫 Not a plant'
     : !r.plantId ? '❓ No match' : ({ high: '✓ Sure', medium: '🤔 Probably', low: '❓ Guess' }[r.confidence] || '');
   const changes = (r.changes || []).map(c =>
@@ -3561,6 +3562,16 @@ async function ciStart(files) {
   }));
   // Stable order so the cached reference prefix is identical across batches
   refs.sort((a, b) => a.id.localeCompare(b.id));
+  // Containers too, so Claude can say "that's the Plant Stand"
+  const boxRefs = hasContainersTable ? await Promise.all(CONTAINERS.slice().sort((a, b) => a.id.localeCompare(b.id)).map(async c => {
+    let dataUrl = null;
+    if (c.photo_ts) {
+      try { dataUrl = ciThumb(await ciImageFrom(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/containers/${c.id}.jpg?t=${c.photo_ts}`), CI_REF_PX, 0.6); }
+      catch (e) { dataUrl = null; }
+    }
+    return { id: c.id, label: c.label, kind: c.kind || '', loc: c.loc || '',
+      plants: PLANTS.filter(p => isActive(p) && p.container_id === c.id).map(p => p.name), dataUrl };
+  })) : [];
 
   // 3. Assess in batches
   s.progressTitle = 'Claude is looking at your photos…';
@@ -3575,7 +3586,7 @@ async function ciStart(files) {
       const batch = batches[next++];
       try {
         const data = await ciPost({
-          mode: 'assess', scopeLabel: ciScopeLabel(s.scope), references: refs,
+          mode: 'assess', scopeLabel: ciScopeLabel(s.scope), references: refs, containers: boxRefs,
           photos: batch.map(it => ({ uid: it.uid, dataUrl: it.thumb })),
         });
         ciAddUsage(data.usage);
@@ -3583,6 +3594,7 @@ async function ciStart(files) {
           const it = batch.find(x => x.uid === r.uid);
           if (!it) continue;
           if (r.plantId && !PLANTS.some(p => p.id === r.plantId)) { r.plantId = null; r.confidence = 'none'; }
+          if (r.kind === 'container' && !CONTAINERS.some(c => c.id === r.containerId)) { r.kind = 'not_a_plant'; r.containerId = null; }
           it.result = r;
         }
       } catch (e) {
@@ -3604,7 +3616,8 @@ async function ciStart(files) {
   for (const it of s.items) {
     const r = it.result;
     if (!r) { it.target = '__skip'; it.error = 'Claude didn’t return a result for this one — pick the plant or skip.'; continue; }
-    if (r.kind === 'not_a_plant' || (!r.plantId && r.kind !== 'new_plant')) it.target = '__skip';
+    if (r.kind === 'container') it.target = 'box:' + r.containerId;
+    else if (r.kind === 'not_a_plant' || (!r.plantId && r.kind !== 'new_plant')) it.target = '__skip';
     else if (r.kind === 'new_plant') newItems.push(it);
     else it.target = r.plantId;
   }
