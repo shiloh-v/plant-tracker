@@ -76,6 +76,7 @@
   #loc-bar:empty { padding: 0; }
   .loc-pill { padding: 4px 12px; border-radius: 16px; border: 1.5px solid var(--border); background: var(--cream); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; transition: all .12s; font-family: inherit; white-space: nowrap; }
   .loc-pill.active { background: var(--green); color: white; border-color: var(--green); }
+  .loc-pill .pill-n { font-weight: 400; opacity: .75; margin-left: 2px; }
   .pill-sep { width: 100%; height: 0; }
   .loc-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: white; border: 1.5px solid var(--border); border-radius: 12px; margin-bottom: 6px; }
   .loc-row-name { font-weight: 700; font-size: 14px; }
@@ -722,7 +723,7 @@ let hasCategoryCol = false;  // plants.category ("Group" in the UI), migration 0
 let catFilter = 'all';
 let selectedId = null;
 let tab = 'today';   // dashboard view — daily check-in is the primary landing
-let locFilter = 'all';
+let locFilter = 'all';   // 'all' | 'site:<site>' | a location name
 let sortBy = localStorage.getItem('sortBy') || 'name';
 let selectMode = false;
 let selectedIds = new Set();
@@ -1347,6 +1348,17 @@ function needsAttention(p) {
   return false;
 }
 
+// The site a location belongs to (Home, Studio…); a location with no site is its own site
+function siteOfLoc(loc) {
+  const l = locationByName(loc);
+  return (l?.site || '').trim() || loc || '';
+}
+function placeMatches(loc) {
+  if (locFilter === 'all') return true;
+  if (locFilter.startsWith('site:')) return siteOfLoc(loc) === locFilter.slice(5);
+  return loc === locFilter;
+}
+
 function tabMatches(p) {
   if (tab === 'lost')      return !!p.deceased_at;
   if (tab === 'all')       return true;
@@ -1365,7 +1377,7 @@ function getFilteredPlants() {
     // surfaces them so a name lookup works.
     if (p.container_id && !q && tab !== 'lost') return false;
     if (!tabMatches(p)) return false;
-    if (locFilter !== 'all' && p.loc !== locFilter) return false;
+    if (!placeMatches(p.loc)) return false;
     if (catFilter !== 'all' && (p.category || '') !== catFilter) return false;
     if (q) return p.name.toLowerCase().includes(q) || (p.sci||'').toLowerCase().includes(q) || (p.sub||'').toLowerCase().includes(q) || p.loc.toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q);
     return true;
@@ -1393,7 +1405,7 @@ function getFilteredContainers() {
     } else if (tab === 'indoor' || tab === 'outdoor') {
       if (ctype !== tab) return false;
     }
-    if (locFilter !== 'all' && c.loc !== locFilter) return false;
+    if (!placeMatches(c.loc)) return false;
     if (catFilter !== 'all' && !kids.some(k => (k.category || '') === catFilter)) return false;
     if (q) return c.label.toLowerCase().includes(q) || (c.loc || '').toLowerCase().includes(q);
     return true;
@@ -1426,26 +1438,38 @@ function sortPlants(list) {
 function renderLocPills() {
   const bar = document.getElementById('loc-bar');
   const q = document.getElementById('search').value.trim();
-  // Location pills only show when narrowing by type (Indoor/Outdoor). They're
-  // hidden on All and Attention to keep the header from being overwhelming.
-  if (q || (tab !== 'indoor' && tab !== 'outdoor')) { bar.innerHTML = ''; return; }
+  // Place pills: sites first (Home, Studio…), then the chosen site's rooms.
+  // Not on Today / Lost, and hidden while searching.
+  if (q || tab === 'today' || tab === 'lost') { bar.innerHTML = ''; return; }
   const inTab = PLANTS.filter(p => isActive(p) && tabMatches(p));
-  const used = new Set(inTab.map(p => p.loc));
-  // Managed order (sort_order) when the locations table exists; any stray
-  // strings not in the table are appended so nothing becomes unreachable.
-  const ordered = allLocationNames().filter(n => used.has(n));
-  const locs = ['all', ...ordered, ...[...used].filter(n => !ordered.includes(n)).sort()];
-  let html = locs.map(loc =>
-    `<button class="loc-pill${locFilter === loc ? ' active' : ''}" data-loc="${escapeHtml(loc)}">${loc === 'all' ? 'All Areas' : escapeHtml(loc)}</button>`
-  ).join('');
-  // Group pills — only for groups present among what the location filter shows
-  const cats = [...new Set(inTab
-    .filter(p => locFilter === 'all' || p.loc === locFilter)
+  const count = test => inTab.filter(p => test(p.loc)).length;
+  // Managed order (sort_order); stray location strings are appended so nothing becomes unreachable.
+  const ordered = allLocationNames();
+  const used = [...new Set(inTab.map(p => p.loc))];
+  const locs = [...ordered.filter(n => used.includes(n)), ...used.filter(n => !ordered.includes(n)).sort()];
+  const sites = [...new Set(locs.map(siteOfLoc))];
+  const curSite = locFilter === 'all' ? null : locFilter.startsWith('site:') ? locFilter.slice(5) : siteOfLoc(locFilter);
+  if (curSite && !sites.includes(curSite)) sites.push(curSite);   // keep the chosen place visible
+  const pill = (attr, val, label, active, n) =>
+    `<button class="loc-pill${active ? ' active' : ''}" data-${attr}="${escapeHtml(val)}">${label}${n != null ? ` <span class="pill-n">${n}</span>` : ''}</button>`;
+  let html = pill('loc', 'all', 'All places', locFilter === 'all', null) +
+    sites.map(st => pill('loc', 'site:' + st, escapeHtml(st), curSite === st, count(l => siteOfLoc(l) === st))).join('');
+  // Rooms of the chosen site — only when it has more than one
+  if (curSite) {
+    const rooms = locs.filter(l => siteOfLoc(l) === curSite);
+    if (!locFilter.startsWith('site:') && !rooms.includes(locFilter)) rooms.push(locFilter);
+    if (rooms.length > 1 || !locFilter.startsWith('site:')) {
+      html += '<span class="pill-sep"></span>' +
+        pill('loc', 'site:' + curSite, 'All of ' + escapeHtml(curSite), locFilter === 'site:' + curSite, null) +
+        rooms.map(l => pill('loc', l, escapeHtml(shortLocName(l)), locFilter === l, count(x => x === l))).join('');
+    }
+  }
+  // Group pills — only for groups present in the chosen place
+  const cats = [...new Set(inTab.filter(p => placeMatches(p.loc))
     .map(p => (p.category || '').trim()).filter(Boolean))].sort();
   if (cats.length) {
     html += '<span class="pill-sep"></span>' + ['all', ...cats].map(c =>
-      `<button class="loc-pill${catFilter === c ? ' active' : ''}" data-cat="${escapeHtml(c)}">${c === 'all' ? 'All Groups' : '🏷 ' + escapeHtml(c)}</button>`
-    ).join('');
+      pill('cat', c, c === 'all' ? 'All Groups' : '🏷 ' + escapeHtml(c), catFilter === c, null)).join('');
   }
   bar.innerHTML = html;
 }
@@ -4743,8 +4767,7 @@ document.getElementById('tabs').addEventListener('click', e => {
   const btn = e.target.closest('.tab');
   if (!btn) return;
   tab = btn.dataset.tab;
-  locFilter = 'all';
-  catFilter = 'all';
+  catFilter = 'all';   // the place filter stays — "everything at Home" across tabs
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
   renderGrid();
 });
